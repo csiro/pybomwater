@@ -1,36 +1,47 @@
-[tool.poetry]
+[project]
 name = "pybomwater"
-version = "0.1.5"
+dynamic = ["version"]
 description = "A python tool for requesting data from BoM Sensor Observation Service (SOS2, as WaterML 2.0 format)"
-authors = ["Andrew Freebairn <andrew.freebairn@csiro.au>"]
-license = "CSIRO Open Source Software Licence Agreement (variation of the BSD / MIT License)"
 readme = "README.md"
-include = [
-    { path = "pybomwater/cache/*.json", format = ["sdist", "wheel"] }
+license = { file = "LICENSE" }
+authors = [{ name = "Andrew Freebairn", email = "andrew.freebairn@csiro.au" }]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Hydrology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+]
+dependencies = [
+    "geojson>=3.0",
+    "geopandas>=1.0",
+    "iso8601>=2.1",
+    "pandas>=2.1",
+    "pytz>=2023.3",
+    "requests>=2.32",
+    "shapely>=2.0",
+    "xarray>=2023.9",
+    "xmltodict>=0.13",
 ]
 
-[tool.poetry.dependencies]
-python = ">=3.10,<4.0"
-requests = "^2.31.0"
-iso8601 = "^2.1.0"
-pytz = "^2023.3.post1"
-geojson = "^3.0.1"
-shapely = "^2.0.1"
-pytest = "^7.4.2"
-xmltodict = "^0.13.0"
-pandas = "^2.1.1"
-codecov = "^2.1.13"
-pytest-cov = "^4.1.0"
-owslib = "^0.29.2"
-geopandas = "^0.14.0"
-xarray = "^2023.9.0"
-scipy = "^1.11.3"
-netcdf4 = "^1.6.4"
-wheel = "^0.41.2"
-setuptools = ">=70,<85"
-pytest-github-actions-annotate-failures = "^0.2.0"
+[project.urls]
+Homepage = "https://github.com/csiro/pybomwater"
+Issues = "https://github.com/csiro/pybomwater/issues"
 
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "pytest-github-actions-annotate-failures>=0.2",
+]
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "pybomwater/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pybomwater"]
