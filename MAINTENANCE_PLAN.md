@@ -60,7 +60,8 @@ Phase 2 notes:
 - [x] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
 - [x] `requirements-notebooks.txt` replaced by a `notebooks` dependency group in `pyproject.toml` (`uv sync --group notebooks`), ranges following the notebook repo. Added `netcdf4`, which the notebook test needs and which used to come in via the old Poetry dependencies. All three notebooks pass against this checkout (2026-12-22); the default environment's versions are unchanged.
 - [x] Security follow-up: merging the `notebooks` group added 50 Dependabot alerts in `uv.lock` (Pillow, tornado, soupsieve, via matplotlib / Jupyter / nbconvert). The patched releases need Python 3.11+ (soupsieve 3.11.5+), so the lock kept vulnerable versions for older Pythons. Fixed by limiting the group to Python 3.12+ (`[tool.uv.dependency-groups]`), matching the notebook repo. `pip-audit` over every locked version: no known vulnerabilities. The package itself still supports 3.10.
-- [ ] Decide whether to drop Python 3.10 (end of life since 2026-10) for the package too; numpy and others already require 3.11+ for their current releases
+- [x] Drop Python 3.10 (end of life since 2026-10): `requires-python = ">=3.11"`; CI matrix 3.11 to 3.14. Needed because Dependabot pins each upgrade for every supported Python, and current geopandas, pandas, shapely and xarray need 3.11+, so its core updates all failed. Ruleset: `test (3.10)` removed; add `test (3.14)` after this merges. Resolves #13 at release.
+- [ ] After the next Dependabot run: review the pandas 3 upgrade carefully (copy-on-write, new string dtype) rather than merging on green CI alone
 - [x] One license statement: `LICENSE` (CSIRO Open Source Software Licence, a BSD / MIT variation) is authoritative and `pyproject.toml` points to it; README badge and text corrected from "MIT"
 - [ ] Close #13 (overly specific Python version requirements) once the new ranges ship (moved to wrap-up)
 
