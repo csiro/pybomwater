@@ -21,6 +21,20 @@ import pandas as pd
 
 FTEST = Path(__file__).resolve().parent
 
+RUN_LIVE = os.environ.get('PYBOMWATER_RUN_LIVE') == '1'
+
+
+def live_bom(test):
+    """Mark a test that calls the live BoM SOS service.
+
+    Skipped unless PYBOMWATER_RUN_LIVE=1, under pytest and unittest alike,
+    and selectable with `pytest -m live_bom`.
+    """
+    test = unittest.skipUnless(
+        RUN_LIVE, 'live BoM integration test; set PYBOMWATER_RUN_LIVE=1 to run'
+    )(test)
+    return pytest.mark.live_bom(test)
+
 class test_core(unittest.TestCase):
 
     # def __init__(self):
@@ -41,6 +55,7 @@ class test_core(unittest.TestCase):
 
 
 
+    @live_bom
     def test_bom_service(self):
         '''Test that the service is up
         :rtype: None
@@ -59,6 +74,7 @@ class test_core(unittest.TestCase):
         except requests.exceptions.Timeout as et:
             assert False, f'Test BoM service failed with Timeout: {et}'
 
+    @live_bom
     def test_get_capabilities(self):
         '''Get Capabilities test'''
         _bm = bm.BomWater()
@@ -75,6 +91,7 @@ class test_core(unittest.TestCase):
 
                 assert False, f'Test GetCapabilities, falied to get action: expected {action}'
 
+    @live_bom
     def test_get_feature_of_interest(self):
         '''Get Feature of interest test'''
         _bm = bm.BomWater()
@@ -189,6 +206,7 @@ class test_core(unittest.TestCase):
             assert end - begin == timedelta(days=2)
 
 
+    @live_bom
     def test_get_data_availability(self):
         '''Get Data availability test'''
         _bm = bm.BomWater()
@@ -205,6 +223,7 @@ class test_core(unittest.TestCase):
         print(response.text)
         assert response.status_code == 200
 
+    @live_bom
     def test_get_observation(self):
         '''Get Observation test'''
         _bm = bm.BomWater()
@@ -223,6 +242,7 @@ class test_core(unittest.TestCase):
             assert result[_bm.features.West_of_Dellapool].property == prop
             assert result[_bm.features.LK_VIC].procedure == proced
 
+    @live_bom
     def test_get_observation_check_daily(self):
         '''Get Observation test'''
         _bm = bm.BomWater()
@@ -255,6 +275,7 @@ class test_core(unittest.TestCase):
         # data = xr.open_dataset('./test/test_data/mdb_water_temp/222027.nc')
         # assert data.equals( df['http://bom.gov.au/waterdata/services/stations/222027'])
 
+    @live_bom
     def test_create_feature_geojson_list(self):
         _bom = bm.BomWater()
         response = _bom.request(_bom.actions.GetFeatureOfInterest, None, None, None, None, None, "-37.505032 140.999283", "-28.157021 153.638824"  )
@@ -271,6 +292,7 @@ class test_core(unittest.TestCase):
             print(f'Key: {key}, Value: {all_features[key]}')
 
 
+    @live_bom
     def test_get_features_of_interest(self):
         _bm = bm.BomWater()
         procedure = _bm.procedures.Pat1_C_B_1_DailyMean
@@ -292,6 +314,7 @@ class test_core(unittest.TestCase):
             else:
                 assert False, "Feature not found"
 
+    @live_bom
     def test_check_what_available(self):
         '''Get Data availability test'''
         _bm = bm.BomWater()
@@ -390,6 +413,7 @@ class test_core(unittest.TestCase):
         assert coords[1] == upper_right_coords
     
 
+    @live_bom
     def test_duplicate_dates(self):
         _bm = bm.BomWater()
         procedure = _bm.procedures.Pat4_C_B_1_DailyMean
@@ -411,6 +435,7 @@ class test_core(unittest.TestCase):
             for d in r:
                 assert f'{len(np.unique(r[d].time)) == len(r[d].time)} {d}', f'Station: {d} does not have unique daily values, { xr.CFTimeIndex.value_counts(r[d].time)}'
 
+    @live_bom
     def test_single_feature_obs(self):
         '''Get Observation test'''
         _bm = bm.BomWater()
@@ -443,6 +468,7 @@ class test_core(unittest.TestCase):
                 assert len(np.unique(da.time)) == len(da.time), f'Station: {station} does not have unique daily values, { xr.CFTimeIndex.value_counts(da.time)}'
 
 
+    @live_bom
     def test_filtered_get_observations(self):
         _bm = bm.BomWater()
         procedure = _bm.procedures.Pat1_C_B_1_DailyMean

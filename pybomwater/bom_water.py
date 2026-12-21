@@ -1,3 +1,4 @@
+import logging
 import requests
 import iso8601
 import pytz
@@ -16,6 +17,8 @@ from pybomwater.spatial_util import spatail_utilty
 import math
 import random
 from statistics import mean
+
+logger = logging.getLogger(__name__)
 
 
 class Builder_Property():
@@ -93,7 +96,7 @@ class BomWater():
         if os.path.exists(self.waterML_GetCapabilities) and os.path.exists(self.stations):
             return
         else:
-            print(f'one time creating cache directory and files, this will take a little time please wait.')
+            logger.info('One-time creation of the pybomwater cache in %s; this takes a little while.', self.cache)
             if not os.path.exists(self.cache):
                 os.makedirs(self.cache)
 
@@ -107,7 +110,7 @@ class BomWater():
                 response = self.request(self.actions.GetFeatureOfInterest)
                 self.create_feature_list(self.xml_to_json(response.text), self.stations)
             # self.xml_to_json_via_file(response.text, os.path.join(self._module_dir, 'cache/stations.json'))
-            print(f'finished creating cache directory and files')
+            logger.info('Finished creating the pybomwater cache.')
 
     def init_properties(self):
         getCap_json = ''
@@ -203,7 +206,7 @@ class BomWater():
         if type(station_id) is list:
             feature_list = ''
             for stat_id in station_id:
-                print(stat_id)
+                logger.debug('Adding feature of interest %s', stat_id)
                 feature_list += f"<sos:featureOfInterest>{stat_id}</sos:featureOfInterest>"
             return feature_list
         return f"<sos:featureOfInterest>{station_id}</sos:featureOfInterest>"
@@ -231,7 +234,7 @@ class BomWater():
 
     def bom_url_KVP_builder(self, action, query):
         '''KVP URL builder'''
-        endpoint = f'http://www.bom.gov.au/waterdata/services?service=SOS&version=2.0&request={action}'
+        endpoint = f'https://www.bom.gov.au/waterdata/services?service=SOS&version=2.0&request={action}'
         return f"{endpoint}&{query}"
 
     def build_payload(self, action, feature=None, prop=None, proced=None, begin=None, end=None, lower_corner=None,
@@ -310,7 +313,7 @@ class BomWater():
             if x is None:
                 return float('nan')
             return float(x)
-        except:
+        except (TypeError, ValueError):
             return float('nan')
 
     def _parse_time(self, x):
