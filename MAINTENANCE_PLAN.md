@@ -34,8 +34,8 @@ Phase 1 notes (branch `ci/uv-migration`):
 - CI triggers: push to `main` and all PRs (previously every branch push plus PRs to main, which ran twice).
 - Actions bumped to Node 24 versions (`checkout@v7`, `setup-uv` v10.4.2, pinned by SHA because setup-uv no longer publishes floating major tags) after a Node 20 deprecation warning.
 - `setup.py` is kept until Phase 2 because the release workflows still call it.
-- [ ] Re-run or recreate Dependabot PRs #19 (idna) and #20 (lxml) so they get checks
-- [ ] Add a branch protection rule requiring CI before merge
+- [x] Dependabot PRs #19 (idna) and #20 (lxml): closed by Dependabot once #21 deleted their manifests; `uv.lock` already has fixed versions
+- [x] Require CI before merge: repo ruleset "Require CI on main" requires `test (3.10)` to `test (3.13)`. Org rulesets already require PRs and block force-push and deletion on main.
 
 ## Phase 2: release pipeline
 
@@ -46,7 +46,7 @@ Phase 1 notes (branch `ci/uv-migration`):
 
 ## Phase 3: dependencies and packaging cleanup
 
-- [ ] Clear the Dependabot alerts (urllib3, geopandas, wheel, lxml, setuptools, idna, requests, pytest) via `uv lock --upgrade`
+- [x] Clear the Dependabot alerts: 33 to 0 after #21 merged (2026-12-22)
 - [ ] Add `.github/dependabot.yml` with `package-ecosystem: uv` and grouped updates
 - [x] Remove `requirements.txt` and `build_requirements.sh` (Poetry export); pip users install with `pip install .` (done in Phase 1). Binder is unaffected: it builds from the notebook repo's own `environment.yml` + `requirements.txt`, which installs `pybomwater` from PyPI.
 - [ ] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
