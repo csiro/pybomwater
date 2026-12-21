@@ -63,6 +63,8 @@ Phase 1 notes (branch `ci/uv-migration`):
 - [ ] Live-test gating lives in `conftest.py`, so it only works under pytest. Under unittest (e.g. VS Code's unittest runner) every live test runs. Either set VS Code to pytest, or move the gating into the tests (`unittest.skipUnless`)
 - [ ] The shipped station cache (`pybomwater/cache/stations.json`) dates from 2023-10; refresh it and decide how tests should cope with BoM renaming or removing stations
 - [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?)
+- [ ] Recorded responses: only 9 of 23 tests run by default; the 12 live `test_core.py` tests (request building and parsing for GetCapabilities, GetFeatureOfInterest, GetDataAvailability, GetObservation) never run in CI. Save real BoM responses once (files in `test/test_data/`, as `test_parse_get_data` already does with `response.xml`, or `pytest-recording`) and replay them, so most of these run offline on every PR. Keep a way to re-record when BoM changes.
+- [ ] Scheduled live run: a CI workflow on a weekly `schedule` (plus `workflow_dispatch`) that runs `PYBOMWATER_RUN_LIVE=1 pytest -m live_bom` on one Python version, to catch BoM-side changes (removed stations, response format changes). Not a required check; open an issue or notify on failure. Mind BoM rate limits (see above).
 - [ ] #5: check that response status codes are now checked; close if so
 - [ ] #10: `IndexError` on a water temperature query
 - [ ] #12: stronger parsing of responses
