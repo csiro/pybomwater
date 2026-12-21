@@ -67,3 +67,8 @@ packages = ["pybomwater"]
 include = ["pybomwater", "test", "README.md", "LICENSE", "pytest.ini"]
 # test/test_data is in .gitignore but tracked; artifacts bypass that
 artifacts = ["test/test_data/**"]
+
+[tool.uv.dependency-groups]
+# The notebook tools' patched releases (Pillow 13, tornado 6.6, soupsieve 4)
+# need Python 3.11+ (soupsieve 3.11.5+). The notebook repo itself needs 3.12+.
+notebooks = { requires-python = ">=3.12" }

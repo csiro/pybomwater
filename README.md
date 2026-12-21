@@ -47,7 +47,7 @@ response sizes, observation counts, and any rate-limit headers:
 The companion notebook test is also gated separately. It clones
 `bomwater-notebook` into a temporary directory and executes every notebook
 against the current `pybomwater` checkout. Install its optional runtime (the
-`notebooks` dependency group) and run it with:
+`notebooks` dependency group, Python 3.12+) and run it with:
 
 `uv sync --group notebooks`
 
