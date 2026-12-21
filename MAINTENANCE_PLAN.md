@@ -47,9 +47,9 @@ Phase 1 notes (branch `ci/uv-migration`):
 
 - [ ] Clear the Dependabot alerts (urllib3, geopandas, wheel, lxml, setuptools, idna, requests, pytest) via `uv lock --upgrade`
 - [ ] Add `.github/dependabot.yml` with `package-ecosystem: uv` and grouped updates
-- [x] Remove `requirements.txt` and `build_requirements.sh` (Poetry export); pip users install with `pip install .` (done in Phase 1)
+- [x] Remove `requirements.txt` and `build_requirements.sh` (Poetry export); pip users install with `pip install .` (done in Phase 1). Binder is unaffected: it builds from the notebook repo's own `environment.yml` + `requirements.txt`, which installs `pybomwater` from PyPI.
 - [ ] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
-- [ ] Decide what to do with `requirements-notebooks.txt` (it pins `numpy<2`, so it cannot join the main lock as a dependency group)
+- [ ] `requirements-notebooks.txt` (used only by the gated notebook test) has drifted from the notebook repo: `pint==0.20`, `numpy<2` here vs `pint==0.26.1`, `numpy==2.5.3` there. Option: have `test_notebooks.py` install the notebook repo's own `requirements.txt`, then delete this file.
 - [ ] One license statement: `setup.py` says BSD, the README badge says MIT, `pyproject.toml` says "CSIRO Open Source..."
 - [ ] Close #13 (overly specific Python version requirements) once the new ranges ship
 
@@ -71,7 +71,11 @@ Phase 1 notes (branch `ci/uv-migration`):
 - [ ] #2: docstrings and a readthedocs site
 - [ ] #11: describe the main way to get observation data
 
+- [ ] GitHub Pages site: API docs (#2) plus the demo notebooks rendered with their outputs (executed in CI), each with a "Launch Binder" button. Interactive notebooks in the browser (JupyterLite) won't work: BoM returns 403 with no CORS headers to browser requests (checked 2026-12-22), so Binder stays the interactive option.
+
 ## Wrap-up
+
+- [ ] Notebook repo (`csiro-hydroinformatics/bomwater-notebook`): after 0.2.0, bump its `pybomwater` pin and the pins 0.2.0 needs (`geopandas` 0.14.4 to >=1.0), then rebuild Binder
 
 - [ ] Release 0.2.0 (the dependency changes alter what `pip install` pulls in)
 - [ ] Delete this file or move what is left into issues
