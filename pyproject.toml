@@ -45,3 +45,8 @@ path = "pybomwater/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["pybomwater"]
+
+[tool.hatch.build.targets.sdist]
+include = ["pybomwater", "test", "README.md", "LICENSE", "pytest.ini"]
+# test/test_data is in .gitignore but tracked; artifacts bypass that
+artifacts = ["test/test_data/**"]

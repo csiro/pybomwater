@@ -1,0 +1,48 @@
+name: Build
+
+# Reusable: builds the sdist and wheel, checks the wheel installs and imports
+# in a clean environment, and uploads dist/ as the "dist" artifact.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0); if set, fail unless pybomwater/_version.py matches it"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Check version matches tag
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          expected="${TAG#v}"
+          actual=$(sed -nE 's/^__version__ = "(.*)"/\1/p' pybomwater/_version.py)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Tag $TAG means $expected, but pybomwater/_version.py says $actual"
+            exit 1
+          fi
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Import the wheel in a clean environment
+        run: >
+          uv run --isolated --no-project --with dist/*.whl
+          python -c "import pybomwater, pybomwater.bom_water, pybomwater.spatial_util; print(pybomwater.__version__)"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error

@@ -34,19 +34,29 @@ Phase 1 notes (branch `ci/uv-migration`):
 - CI triggers: push to `main` and all PRs (previously every branch push plus PRs to main, which ran twice).
 - Actions bumped to Node 24 versions (`checkout@v7`, `setup-uv` v10.4.2, pinned by SHA because setup-uv no longer publishes floating major tags) after a Node 20 deprecation warning.
 - `setup.py` is kept until Phase 2 because the release workflows still call it.
-- [ ] Re-run or recreate Dependabot PRs #19 (idna) and #20 (lxml) so they get checks
-- [ ] Add a branch protection rule requiring CI before merge
+- [x] Dependabot PRs #19 (idna) and #20 (lxml): closed by Dependabot once #21 deleted their manifests; `uv.lock` already has fixed versions
+- [x] Require CI before merge: repo ruleset "Require CI on main" requires `test (3.10)` to `test (3.13)`. Org rulesets already require PRs and block force-push and deletion on main.
 
 ## Phase 2: release pipeline
 
-- [ ] `release.yml` / `release_test.yml`: build with `uv build`, publish with `pypa/gh-action-pypi-publish` (trusted publishing), `softprops/action-gh-release@v2`, current `actions/*` versions
-- [ ] Stop the TestPyPI workflow firing on every tag (e.g. manual dispatch only)
-- [ ] Remove `setup.py` once release builds from `pyproject.toml`
-- [ ] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports, so the PyPI 0.1.5 install is likely broken. Verify in a clean venv; fixed by building from `pyproject.toml`.
+- [x] `release.yml` / `release_test.yml`: build with `uv build` via a reusable `build.yml`, publish with `pypa/gh-action-pypi-publish` (trusted publishing), GitHub release with the `gh` CLI (avoids `softprops/action-gh-release`: v3 is not on the allow-list and v2 runs on Node 20)
+- [x] TestPyPI workflow is manual dispatch only
+- [x] Remove `setup.py`
+- [x] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports, Confirmed 2026-12-22: a clean `pip install pybomwater==0.1.5` fails on import (`No module named 'xarray'`). Binder hides it because the notebook repo pins both. Fixed from the next release; CI's `build` job now imports the built wheel in a clean environment on every PR.
+
+- [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`. Then delete the old `PYPI_API_TOKEN` and `PYPI_TEST_API_TOKEN` secrets.
+- [ ] Optional: add a required reviewer to the `pypi` environment (created on the first release run) so publishing waits for approval
+- [ ] Dry run: bump to `0.2.0rc1`, run "Release to TestPyPI" manually, install from TestPyPI in a clean venv
+- [ ] Add `build / build` to the "Require CI on main" ruleset once it has run on main
+
+Phase 2 notes:
+- sdist now contains only the package, tests, test data, README, LICENSE, `pytest.ini` and `pyproject.toml` (it was picking up everything, including the BoM PDF). Tests pass from the unpacked sdist.
+- `test/test_data` is in `.gitignore` but its files are tracked; `artifacts` in `pyproject.toml` keeps them in the sdist.
+- Release tags must be `v*` and match `_version.py`; the build fails otherwise.
 
 ## Phase 3: dependencies and packaging cleanup
 
-- [ ] Clear the Dependabot alerts (urllib3, geopandas, wheel, lxml, setuptools, idna, requests, pytest) via `uv lock --upgrade`
+- [x] Clear the Dependabot alerts: 33 to 0 after #21 merged (2026-12-22)
 - [ ] Add `.github/dependabot.yml` with `package-ecosystem: uv` and grouped updates
 - [x] Remove `requirements.txt` and `build_requirements.sh` (Poetry export); pip users install with `pip install .` (done in Phase 1). Binder is unaffected: it builds from the notebook repo's own `environment.yml` + `requirements.txt`, which installs `pybomwater` from PyPI.
 - [ ] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`

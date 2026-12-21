@@ -36,3 +36,6 @@ jobs:
         env:
           PYTEST_PLUGINS: pytest_github_actions_annotate_failures
         run: uv run pytest
+
+  build:
+    uses: ./.github/workflows/build.yml
