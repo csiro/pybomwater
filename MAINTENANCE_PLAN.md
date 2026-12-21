@@ -1,0 +1,77 @@
+# pybomwater maintenance working bee
+
+Started 2026-12-22. Tick items off as they land; add findings under each phase.
+
+**Decisions**
+- Poetry is removed; [uv](https://docs.astral.sh/uv/) is the project and environment tool.
+- `pyproject.toml` (PEP 621 `[project]`, hatchling backend) is the single source of truth for metadata and dependencies. `pybomwater/_version.py` is the single source of the version.
+- CI is fixed first; nothing else merges until CI runs green on PRs.
+
+**Baseline (2026-12-22)**
+- Offline tests: 9 passed, 14 skipped.
+- Live tests (`PYBOMWATER_RUN_LIVE=1 pytest -m live_bom`): 3 failed, 9 passed (see Phase 4).
+- 33 open Dependabot alerts (22 high).
+- CI has not run since 2026-09-29; PRs #17 and #18 merged untested.
+
+---
+
+## Phase 1: CI (blocker)
+
+Cause of `startup_failure`: the `csiro` org restricts Actions to an allow-list.
+`abatilo/actions-poetry` is not on it. `astral-sh/*`, `actions/*`, `pypa/*` and
+`softprops/action-gh-release@v2*` are.
+
+- [x] Find the cause of the CI startup failures
+- [x] Convert `pyproject.toml` from Poetry to PEP 621 with hatchling; dev tools to a `dev` dependency group
+- [x] Replace `poetry.lock` / `poetry.toml` with `uv.lock`
+- [x] Rewrite `main.yml` with `astral-sh/setup-uv`; Python matrix 3.10 to 3.13; fix `workflow_dispatch` (misplaced under `env:`); drop unused `PYTEST_RUN_PATH`
+- [ ] CI green on the PR
+
+Phase 1 notes (branch `ci/uv-migration`):
+- Fresh lock resolves to current versions (geopandas 1.x, xmltodict 1.x, xarray 2026.12). Offline tests pass on 3.10 and 3.13; live tests show only the known Phase 4 failures.
+- Runtime deps are now what the package imports. Dropped: json5, owslib, scipy, netcdf4, codecov, wheel, setuptools.
+- The wheel built from `pyproject.toml` includes `pybomwater/cache/*.json`.
+- CI triggers: push to `main` and all PRs (previously every branch push plus PRs to main, which ran twice).
+- `setup.py` is kept until Phase 2 because the release workflows still call it.
+- [ ] Re-run or recreate Dependabot PRs #19 (idna) and #20 (lxml) so they get checks
+- [ ] Add a branch protection rule requiring CI before merge
+
+## Phase 2: release pipeline
+
+- [ ] `release.yml` / `release_test.yml`: build with `uv build`, publish with `pypa/gh-action-pypi-publish` (trusted publishing), `softprops/action-gh-release@v2`, current `actions/*` versions
+- [ ] Stop the TestPyPI workflow firing on every tag (e.g. manual dispatch only)
+- [ ] Remove `setup.py` once release builds from `pyproject.toml`
+- [ ] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports, so the PyPI 0.1.5 install is likely broken. Verify in a clean venv; fixed by building from `pyproject.toml`.
+
+## Phase 3: dependencies and packaging cleanup
+
+- [ ] Clear the Dependabot alerts (urllib3, geopandas, wheel, lxml, setuptools, idna, requests, pytest) via `uv lock --upgrade`
+- [ ] Add `.github/dependabot.yml` with `package-ecosystem: uv` and grouped updates
+- [x] Remove `requirements.txt` and `build_requirements.sh` (Poetry export); pip users install with `pip install .` (done in Phase 1)
+- [ ] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
+- [ ] Decide what to do with `requirements-notebooks.txt` (it pins `numpy<2`, so it cannot join the main lock as a dependency group)
+- [ ] One license statement: `setup.py` says BSD, the README badge says MIT, `pyproject.toml` says "CSIRO Open Source..."
+- [ ] Close #13 (overly specific Python version requirements) once the new ranges ship
+
+## Phase 4: code and tests
+
+- [ ] #14: `bom_url_KVP_builder` (`pybomwater/bom_water.py`) still uses `http://www.bom.gov.au`
+- [ ] Replace the bare `except:` in `_parse_float`; replace `print` with `logging`
+- [ ] Register the `load_bom` and `notebook_bom` markers in `pytest.ini`
+- [ ] Live test fixture: `Loveday_Disposal_Basin_at_Cobdogla_Swamp` no longer exists at BoM
+- [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?)
+- [ ] #5: check that response status codes are now checked; close if so
+- [ ] #10: `IndexError` on a water temperature query
+- [ ] #12: stronger parsing of responses
+
+## Phase 5: docs
+
+- [ ] README: update install instructions for uv; fix links to the old `bom_water` repo and `http://` BoM pages
+- [ ] Move anything still wanted from `tasklist.md` into issues, then delete it
+- [ ] #2: docstrings and a readthedocs site
+- [ ] #11: describe the main way to get observation data
+
+## Wrap-up
+
+- [ ] Release 0.2.0 (the dependency changes alter what `pip install` pulls in)
+- [ ] Delete this file or move what is left into issues

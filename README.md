@@ -17,10 +17,10 @@ From pypi:
 `pip install pybomwater`
 
 From source:
-- Using [`poetry`](https://python-poetry.org/docs/)
-  - I like to keep the `.venv` in my project directory so I use `poetry config --local virtualenvs.in-project true`
-  - `poetry install` which will install the dependencies listed in the `poetry.lock`
-  - `poetry shell` which is initialize the environment within your running application (eg cmd), or in VS Code `Cmd+Shift+p` and then type `Python Interpreter` and select the environment you just built.
+- Using [`uv`](https://docs.astral.sh/uv/)
+  - `uv sync` creates `.venv` in the project directory and installs the dependencies pinned in `uv.lock`, including the `dev` group (pytest)
+  - `uv run pytest` runs the tests in that environment; in VS Code, `Cmd+Shift+p` > `Python: Select Interpreter` and pick `.venv`
+- Using pip: `pip install .` (or `pip install -e .` for development)
 
 ## Usage
 see [Jupyter Notebook example](https://github.com/csiro-hydroinformatics/bomwater-notebook)
