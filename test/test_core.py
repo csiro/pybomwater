@@ -277,7 +277,8 @@ class test_core(unittest.TestCase):
         prop = _bm.properties.Water_Temperature
         features = []
         features.append(_bm.features.Long_Gully_at_Philip)
-        features.append(_bm.features.Loveday_Disposal_Basin_at_Cobdogla_Swamp)
+        # Loveday_Disposal_Basin_at_Cobdogla_Swamp is no longer in BoM's station list
+        features.append(_bm.features.Cobdogla_Swp)
         response = _bm.request(_bm.actions.GetFeatureOfInterest, features, None, None, None, None, None, None  )
         response_json = _bm.xml_to_json(response.text)
         '''bomwater creates a FeatureCollection which can be used for mapping'''
