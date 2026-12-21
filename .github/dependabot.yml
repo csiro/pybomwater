@@ -8,6 +8,11 @@ updates:
     groups:
       python-dependencies:
         patterns: ["*"]
+    ignore:
+      # The notebooks group follows bomwater-notebook, which uses plotly 5.x.
+      # Raise the bound there first, then here.
+      - dependency-name: plotly
+        update-types: ["version-update:semver-major"]
 
   # Workflow actions. Note: the csiro org restricts which actions (and for
   # some, which versions) may run; check the allow-list before merging.
