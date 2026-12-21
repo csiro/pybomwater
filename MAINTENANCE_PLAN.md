@@ -39,10 +39,20 @@ Phase 1 notes (branch `ci/uv-migration`):
 
 ## Phase 2: release pipeline
 
-- [ ] `release.yml` / `release_test.yml`: build with `uv build`, publish with `pypa/gh-action-pypi-publish` (trusted publishing), `softprops/action-gh-release@v2`, current `actions/*` versions
-- [ ] Stop the TestPyPI workflow firing on every tag (e.g. manual dispatch only)
-- [ ] Remove `setup.py` once release builds from `pyproject.toml`
-- [ ] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports, so the PyPI 0.1.5 install is likely broken. Verify in a clean venv; fixed by building from `pyproject.toml`.
+- [x] `release.yml` / `release_test.yml`: build with `uv build` via a reusable `build.yml`, publish with `pypa/gh-action-pypi-publish` (trusted publishing), GitHub release with the `gh` CLI (avoids `softprops/action-gh-release`: v3 is not on the allow-list and v2 runs on Node 20)
+- [x] TestPyPI workflow is manual dispatch only
+- [x] Remove `setup.py`
+- [x] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports, Confirmed 2026-12-22: a clean `pip install pybomwater==0.1.5` fails on import (`No module named 'xarray'`). Binder hides it because the notebook repo pins both. Fixed from the next release; CI's `build` job now imports the built wheel in a clean environment on every PR.
+
+- [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`. Then delete the old `PYPI_API_TOKEN` and `PYPI_TEST_API_TOKEN` secrets.
+- [ ] Optional: add a required reviewer to the `pypi` environment (created on the first release run) so publishing waits for approval
+- [ ] Dry run: bump to `0.2.0rc1`, run "Release to TestPyPI" manually, install from TestPyPI in a clean venv
+- [ ] Add `build / build` to the "Require CI on main" ruleset once it has run on main
+
+Phase 2 notes:
+- sdist now contains only the package, tests, test data, README, LICENSE, `pytest.ini` and `pyproject.toml` (it was picking up everything, including the BoM PDF). Tests pass from the unpacked sdist.
+- `test/test_data` is in `.gitignore` but its files are tracked; `artifacts` in `pyproject.toml` keeps them in the sdist.
+- Release tags must be `v*` and match `_version.py`; the build fails otherwise.
 
 ## Phase 3: dependencies and packaging cleanup
 
