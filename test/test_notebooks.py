@@ -57,7 +57,7 @@ def _require_notebook_runtime():
         pytest.fail(
             "notebook test dependencies are missing: "
             f"{', '.join(sorted(missing))}; install them with "
-            f"{sys.executable} -m pip install -r requirements-notebooks.txt"
+            "uv sync --group notebooks"
         )
     if shutil.which("git") is None:
         pytest.fail("git is required to clone the notebook repository")

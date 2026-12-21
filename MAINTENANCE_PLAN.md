@@ -42,12 +42,10 @@ Phase 1 notes (branch `ci/uv-migration`):
 - [x] `release.yml` / `release_test.yml`: build with `uv build` via a reusable `build.yml`, publish with `pypa/gh-action-pypi-publish` (trusted publishing), GitHub release with the `gh` CLI (avoids `softprops/action-gh-release`: v3 is not on the allow-list and v2 runs on Node 20)
 - [x] TestPyPI workflow is manual dispatch only
 - [x] Remove `setup.py`
-- [x] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports, Confirmed 2026-12-22: a clean `pip install pybomwater==0.1.5` fails on import (`No module named 'xarray'`). Binder hides it because the notebook repo pins both. Fixed from the next release; CI's `build` job now imports the built wheel in a clean environment on every PR.
+- [x] **Bug:** `setup.py` `install_requires` omits `xarray` and `geopandas`, which the package imports. Confirmed 2026-12-22: a clean `pip install pybomwater==0.1.5` fails on import (`No module named 'xarray'`). Binder hides it because the notebook repo pins both. Fixed from the next release; CI's `build` job now imports the built wheel in a clean environment on every PR.
 
-- [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`. Then delete the old `PYPI_API_TOKEN` and `PYPI_TEST_API_TOKEN` secrets.
-- [ ] Optional: add a required reviewer to the `pypi` environment (created on the first release run) so publishing waits for approval
-- [ ] Dry run: bump to `0.2.0rc1`, run "Release to TestPyPI" manually, install from TestPyPI in a clean venv
-- [ ] Add `build / build` to the "Require CI on main" ruleset once it has run on main
+- [x] Add `build / build` to the "Require CI on main" ruleset
+- PyPI trusted publishing setup and the TestPyPI dry run are deferred to the wrap-up, so the release includes all phases. **Don't push a `v*` tag before then:** the build would pass and the PyPI upload fail, leaving a tag with no release.
 
 Phase 2 notes:
 - sdist now contains only the package, tests, test data, README, LICENSE, `pytest.ini` and `pyproject.toml` (it was picking up everything, including the BoM PDF). Tests pass from the unpacked sdist.
@@ -57,12 +55,12 @@ Phase 2 notes:
 ## Phase 3: dependencies and packaging cleanup
 
 - [x] Clear the Dependabot alerts: 33 to 0 after #21 merged (2026-12-22)
-- [ ] Add `.github/dependabot.yml` with `package-ecosystem: uv` and grouped updates
+- [x] Add `.github/dependabot.yml`: weekly grouped updates for `uv` and `github-actions` (check action bumps against the org allow-list)
 - [x] Remove `requirements.txt` and `build_requirements.sh` (Poetry export); pip users install with `pip install .` (done in Phase 1). Binder is unaffected: it builds from the notebook repo's own `environment.yml` + `requirements.txt`, which installs `pybomwater` from PyPI.
-- [ ] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
-- [ ] `requirements-notebooks.txt` (used only by the gated notebook test) has drifted from the notebook repo: `pint==0.20`, `numpy<2` here vs `pint==0.26.1`, `numpy==2.5.3` there. Option: have `test_notebooks.py` install the notebook repo's own `requirements.txt`, then delete this file.
-- [ ] One license statement: `setup.py` says BSD, the README badge says MIT, `pyproject.toml` says "CSIRO Open Source..."
-- [ ] Close #13 (overly specific Python version requirements) once the new ranges ship
+- [x] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
+- [x] `requirements-notebooks.txt` replaced by a `notebooks` dependency group in `pyproject.toml` (`uv sync --group notebooks`), ranges following the notebook repo. Added `netcdf4`, which the notebook test needs and which used to come in via the old Poetry dependencies. All three notebooks pass against this checkout (2026-12-22); the default environment's versions are unchanged.
+- [x] One license statement: `LICENSE` (CSIRO Open Source Software Licence, a BSD / MIT variation) is authoritative and `pyproject.toml` points to it; README badge and text corrected from "MIT"
+- [ ] Close #13 (overly specific Python version requirements) once the new ranges ship (moved to wrap-up)
 
 ## Phase 4: code and tests
 
@@ -88,9 +86,15 @@ Phase 2 notes:
 
 - [ ] GitHub Pages site: API docs (#2) plus the demo notebooks rendered with their outputs (executed in CI), each with a "Launch Binder" button. Interactive notebooks in the browser (JupyterLite) won't work: BoM returns 403 with no CORS headers to browser requests (checked 2026-12-22), so Binder stays the interactive option.
 
-## Wrap-up
+## Wrap-up: release 0.2.0
 
-- [ ] Notebook repo (`csiro-hydroinformatics/bomwater-notebook`): after 0.2.0, bump its `pybomwater` pin and the pins 0.2.0 needs (`geopandas` 0.14.4 to >=1.0), then rebuild Binder
-
-- [ ] Release 0.2.0 (the dependency changes alter what `pip install` pulls in)
+In order:
+- [ ] Bump `pybomwater/_version.py` to `0.2.0rc1` (PR)
+- [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`.
+- [ ] Dry run: run "Release to TestPyPI" from the Actions tab; install from TestPyPI in a clean venv and import it
+- [ ] Optional: add a required reviewer to the `pypi` environment so publishing waits for approval
+- [ ] Bump to `0.2.0` (PR), then tag `v0.2.0` on main and push the tag
+- [ ] Delete the old `PYPI_API_TOKEN` and `PYPI_TEST_API_TOKEN` secrets
+- [ ] Close #13 and any other issues the release fixes
+- [ ] Notebook repo (`csiro-hydroinformatics/bomwater-notebook`): bump its `pybomwater` pin and the pins 0.2.0 needs (`geopandas` 0.14.4 to >=1.0), then rebuild Binder. The notebooks already pass against these dependency versions (Phase 3).
 - [ ] Delete this file or move what is left into issues
