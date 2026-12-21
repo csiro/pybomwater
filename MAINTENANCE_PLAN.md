@@ -32,7 +32,7 @@ Phase 1 notes (branch `ci/uv-migration`):
 - Runtime deps are now what the package imports. Dropped: json5, owslib, scipy, netcdf4, codecov, wheel, setuptools.
 - The wheel built from `pyproject.toml` includes `pybomwater/cache/*.json`.
 - CI triggers: push to `main` and all PRs (previously every branch push plus PRs to main, which ran twice).
-- Actions bumped to Node 24 versions (`checkout@v7`, `setup-uv@v10`) after a Node 20 deprecation warning.
+- Actions bumped to Node 24 versions (`checkout@v7`, `setup-uv` v10.4.2, pinned by SHA because setup-uv no longer publishes floating major tags) after a Node 20 deprecation warning.
 - `setup.py` is kept until Phase 2 because the release workflows still call it.
 - [ ] Re-run or recreate Dependabot PRs #19 (idna) and #20 (lxml) so they get checks
 - [ ] Add a branch protection rule requiring CI before merge
