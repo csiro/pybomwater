@@ -25,13 +25,14 @@ Cause of `startup_failure`: the `csiro` org restricts Actions to an allow-list.
 - [x] Convert `pyproject.toml` from Poetry to PEP 621 with hatchling; dev tools to a `dev` dependency group
 - [x] Replace `poetry.lock` / `poetry.toml` with `uv.lock`
 - [x] Rewrite `main.yml` with `astral-sh/setup-uv`; Python matrix 3.10 to 3.13; fix `workflow_dispatch` (misplaced under `env:`); drop unused `PYTEST_RUN_PATH`
-- [ ] CI green on the PR
+- [x] CI green on the PR (#21; Python 3.10 to 3.13)
 
 Phase 1 notes (branch `ci/uv-migration`):
 - Fresh lock resolves to current versions (geopandas 1.x, xmltodict 1.x, xarray 2026.12). Offline tests pass on 3.10 and 3.13; live tests show only the known Phase 4 failures.
 - Runtime deps are now what the package imports. Dropped: json5, owslib, scipy, netcdf4, codecov, wheel, setuptools.
 - The wheel built from `pyproject.toml` includes `pybomwater/cache/*.json`.
 - CI triggers: push to `main` and all PRs (previously every branch push plus PRs to main, which ran twice).
+- Actions bumped to Node 24 versions (`checkout@v7`, `setup-uv@v10`) after a Node 20 deprecation warning.
 - `setup.py` is kept until Phase 2 because the release workflows still call it.
 - [ ] Re-run or recreate Dependabot PRs #19 (idna) and #20 (lxml) so they get checks
 - [ ] Add a branch protection rule requiring CI before merge
@@ -57,7 +58,7 @@ Phase 1 notes (branch `ci/uv-migration`):
 
 - [ ] #14: `bom_url_KVP_builder` (`pybomwater/bom_water.py`) still uses `http://www.bom.gov.au`
 - [ ] Replace the bare `except:` in `_parse_float`; replace `print` with `logging`
-- [ ] Register the `load_bom` and `notebook_bom` markers in `pytest.ini`
+- [x] Register the `load_bom` and `notebook_bom` markers in `pytest.ini` (done in #21)
 - [ ] Live test fixture: `Loveday_Disposal_Basin_at_Cobdogla_Swamp` no longer exists at BoM
 - [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?)
 - [ ] #5: check that response status codes are now checked; close if so
