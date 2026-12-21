@@ -35,6 +35,23 @@ dev = [
     "pytest-cov>=5",
     "pytest-github-actions-annotate-failures>=0.2",
 ]
+# Runtime for the opt-in companion notebook test (test/test_notebooks.py):
+#   uv sync --group notebooks
+# Ranges follow csiro-hydroinformatics/bomwater-notebook.
+notebooks = [
+    "cftime>=1.6",
+    "ipyfilechooser>=0.6",
+    "ipykernel>=6",
+    "ipyleaflet>=0.17,<1",
+    "ipywidgets>=8,<9",
+    "matplotlib>=3.6",
+    "nbconvert>=7",
+    "netcdf4>=1.6",
+    "pint>=0.24",
+    "pint-xarray>=0.3",
+    "plotly>=5.18,<6",
+    "sidecar>=0.8,<1",
+]
 
 [build-system]
 requires = ["hatchling"]

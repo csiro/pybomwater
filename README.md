@@ -2,14 +2,14 @@
 A python tool for requesting data from BoM Sensor Observation Service (SOS2, as WaterML 2.0 format)
 
 ![website](https://img.shields.io/website?url=http%3A%2F%2Fwww.bom.gov.au%2Fwaterdata%2F)
-![license](http://img.shields.io/badge/license-MIT-blue.svg) ![status](https://img.shields.io/badge/status-alpha-blue.svg) [![CI](https://github.com/csiro-hydroinformatics/pybomwater/actions/workflows/main.yml/badge.svg)](https://github.com/csiro-hydroinformatics/pybomwater/actions/workflows/main.yml) ![pypi](https://img.shields.io/pypi/v/pybomwater.svg?logo=python&logoColor=white) 
+![license](https://img.shields.io/badge/license-CSIRO%20BSD%2FMIT-blue.svg) ![status](https://img.shields.io/badge/status-alpha-blue.svg) [![CI](https://github.com/csiro-hydroinformatics/pybomwater/actions/workflows/main.yml/badge.svg)](https://github.com/csiro-hydroinformatics/pybomwater/actions/workflows/main.yml) ![pypi](https://img.shields.io/pypi/v/pybomwater.svg?logo=python&logoColor=white) 
 [![codecov](https://codecov.io/gh/csiro-hydroinformatics/pybomwater/branch/main/graph/badge.svg?token=uj1VUQu7dT)](https://codecov.io/gh/csiro-hydroinformatics/pybomwater)
 
 
 This package has been developed to access to the BoM Water Data Sensor Observation Service (SOS) with a goal to easily and efficiently integrate data into scientific workflows  
 
 ## License
-MIT-derived (see [License.txt](LICENSE))
+CSIRO Open Source Software Licence Agreement, a variation of the BSD / MIT licence (see [LICENSE](LICENSE))
 
 ## Installation
 From pypi:
@@ -46,12 +46,12 @@ response sizes, observation counts, and any rate-limit headers:
 
 The companion notebook test is also gated separately. It clones
 `bomwater-notebook` into a temporary directory and executes every notebook
-against the current `pybomwater` checkout. Install its optional runtime and run
-it with:
+against the current `pybomwater` checkout. Install its optional runtime (the
+`notebooks` dependency group) and run it with:
 
-`python -m pip install -r requirements-notebooks.txt`
+`uv sync --group notebooks`
 
-`PYBOMWATER_RUN_NOTEBOOKS=1 pytest -m notebook_bom -s`
+`PYBOMWATER_RUN_NOTEBOOKS=1 uv run --group notebooks pytest -m notebook_bom -s`
 
 ## Documentation
 Bureau of Meteorology (BoM) documentation on using their SOS service is available at the following links:
