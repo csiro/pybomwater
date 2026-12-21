@@ -49,7 +49,7 @@ notebooks = [
     "netcdf4>=1.6",
     "pint>=0.24",
     "pint-xarray>=0.3",
-    "plotly>=5.18,<6",
+    "plotly>=5.18,<8",
     "sidecar>=0.8,<1",
 ]
 
