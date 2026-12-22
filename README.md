@@ -43,6 +43,9 @@ To run them against the live service instead:
 
 Three of them request too much data to record (tens of MB each) and only run live.
 
+A [weekly workflow](.github/workflows/live.yml) runs them live, with the
+companion notebooks, and opens an issue if they fail.
+
 When BoM changes its responses (for example, a station is removed), re-record:
 
 `PYBOMWATER_RECORD=1 uv run pytest -m bom_service`
