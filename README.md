@@ -43,6 +43,14 @@ bm = BomWater()
 availability = bm.get_data_availability(["http://bom.gov.au/waterdata/services/stations/410779"])
 ```
 
+`get_observations` and `get_spatially_filtered_observations` use it first: they
+request observations only for stations that hold the series in the requested
+period, so stations without data aren't in the results. This saves many requests
+for sparse series. Turn it off with `BomWater(check_availability=False)`.
+
+Station lists are sent in batches of 100: BoM rejects larger requests (about
+150 stations or more) with HTTP 403.
+
 ### Errors and empty results
 - A query that matches no data (no stations, or no observations for the series)
   returns an empty result rather than raising.

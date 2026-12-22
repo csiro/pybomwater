@@ -252,7 +252,8 @@ class test_core(unittest.TestCase):
             "2020-01-31T00:00:00+10",
             [None, None],
         )
-        assert results == [{}]
+        # GetDataAvailability shows the series is missing, so nothing is requested.
+        assert results == []
 
     def test_sample_time_windows_do_not_exceed_requested_range(self):
         _bm = bm.BomWater()
@@ -368,10 +369,15 @@ class test_core(unittest.TestCase):
         proced = _bm.procedures.Pat9_C_B_1
         bbox = [None, None]
         results = _bm.get_observations(features, prop, proced, t_begin, t_end, bbox)
+        assert len(results) > 0, "No observational data found"
         for result in results:
-            assert len(result) > 0, "No observational data found"
-            assert result[_bm.features.West_of_Dellapool].property == prop
-            assert result[_bm.features.LK_VIC].procedure == proced
+            da = result[_bm.features.West_of_Dellapool]
+            assert da.property == prop
+            assert da.procedure == proced
+            assert len(da.time) > 0
+            # LK_VIC's Pat9_C_B_1 series ends in 2002 (per GetDataAvailability and
+            # GetObservation), so the availability check leaves it out.
+            assert _bm.features.LK_VIC not in result
 
     @bom_service
     def test_get_observation_check_daily(self):

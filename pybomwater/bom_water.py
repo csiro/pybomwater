@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import re
 import time
+import types
 import pandas as pd
 import xml.etree.ElementTree as ET
 import xarray as xr
@@ -19,6 +20,10 @@ import random
 from statistics import mean
 
 logger = logging.getLogger(__name__)
+
+# BoM's network edge rejects request bodies over about 16 KB with HTTP 403,
+# which is roughly 150 stations. Keep every station list below that.
+MAX_FEATURES_PER_REQUEST = 100
 
 # OGC exception codes that mean the request itself is wrong, so retrying won't help.
 _CLIENT_ERROR_CODES = {
@@ -65,12 +70,25 @@ def _parse_exception_report(text):
     return None
 
 
+def _utc_timestamp(value):
+    """A tz-aware UTC pandas Timestamp; naive times are taken as UTC."""
+    ts = pd.Timestamp(value)
+    return ts.tz_localize('UTC') if ts.tzinfo is None else ts.tz_convert('UTC')
+
+
+_EMPTY_GDA_RESPONSE = (
+    '<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope" '
+    'xmlns:gda="http://www.opengis.net/sosgda/1.0"><soap12:Body>'
+    '<gda:GetDataAvailabilityResponse/></soap12:Body></soap12:Envelope>'
+)
+
+
 def _as_list(value):
     """xmltodict gives a dict for one repeated element and a list for several."""
     if value is None:
         return []
-    if isinstance(value, list):
-        return value
+    if isinstance(value, (list, tuple)):
+        return list(value)
     return [value]
 
 
@@ -113,7 +131,7 @@ class Procedure(Builder_Property):
 
 class BomWater():
 
-    def __init__(self, request_interval=1.0, request_timeout=120, max_retries=3, chunk_sample_size=5):
+    def __init__(self, request_interval=1.0, request_timeout=120, max_retries=3, chunk_sample_size=5, check_availability=True):
         self._module_dir = Path(__file__).resolve().parent
         self.actions = Action()
         self.features = Feature()
@@ -122,6 +140,9 @@ class BomWater():
         self.session = requests.Session()
         self.session.headers.update({'User-Agent': f'pybomwater/{__version__}'})
         self.request_interval = request_interval
+        # Before requesting observations, skip stations that GetDataAvailability
+        # says don't have the series in the requested period.
+        self.check_availability = check_availability
         self.request_timeout = request_timeout
         self.max_retries = max_retries
         self.chunk_sample_size = chunk_sample_size
@@ -578,11 +599,20 @@ class BomWater():
                 return 3
         return size
     
+    def _request_features(self, features, property, procedure, t_begin, t_end, bbox):
+        """GetFeatureOfInterest as a FeatureCollection, in batches of stations."""
+        batches = [None] if features is None else list(
+            self.divide_chunks(_as_list(features), MAX_FEATURES_PER_REQUEST))
+        found = []
+        for batch in batches:
+            response = self.request(self.actions.GetFeatureOfInterest, batch, property, procedure,
+                                    t_begin, t_end, bbox[0], bbox[1])
+            found.extend(self.create_feature_list(self.xml_to_json(response.text), None)['features'])
+        return spatail_utilty().get_feature_collection(found)
+
     def get_spatially_filtered_observations(self, features, spatial_path, bbox, property, procedure, t_begin, t_end):
         #Get feature details based on bounding box
-        response = self.request(self.actions.GetFeatureOfInterest, features, property, procedure, t_begin, t_end, bbox[0], bbox[1]  )
-        response_json = self.xml_to_json(response.text)
-        feature_list = self.create_feature_list(response_json, None )
+        feature_list = self._request_features(features, property, procedure, t_begin, t_end, bbox)
         #Filter based on shape file
         su = spatail_utilty()
         filtered_features = su.filter_feature_list(feature_list, spatial_path, None)
@@ -595,7 +625,13 @@ class BomWater():
         for site in filtered_features['features']:
             station_no.append(site['properties']['long_name'])
         datasets = []
-        chunk_size = self.define_request_chunking_size( station_no, property, procedure, t_begin, t_end )
+        station_no = self._stations_with_data(station_no, property, procedure, t_begin, t_end)
+        if not station_no:
+            return datasets
+        chunk_size = min(
+            self.define_request_chunking_size(station_no, property, procedure, t_begin, t_end),
+            MAX_FEATURES_PER_REQUEST,
+        )
         station_chunkes = list(self.divide_chunks(station_no, chunk_size))
 
         for chunk in station_chunkes:
@@ -606,9 +642,7 @@ class BomWater():
         return datasets
 
     def get_observations(self, features, property, procedure, t_begin, t_end, bbox):
-        response = self.request(self.actions.GetFeatureOfInterest, features, property, procedure, t_begin, t_end, bbox[0], bbox[1]  )
-        response_json = self.xml_to_json(response.text)
-        feature_list = self.create_feature_list(response_json, None )
+        feature_list = self._request_features(features, property, procedure, t_begin, t_end, bbox)
         # station_no = []
         # for site in feature_list['features']:
         #     station_no.append(site['properties']['long_name'])
@@ -806,11 +840,48 @@ class BomWater():
             df[col] = pd.to_datetime(df[col], utc=True)
         return df
 
-    def get_data_availability(self, features):
-        """Request and parse data availability for one or more stations."""
-        return self.parse_data_availability(
-            self.request(self.actions.GetDataAvailability, features)
-        )
+    def get_data_availability(self, features, property=None, procedure=None):
+        """Request and parse data availability for one or more stations.
+
+        property and procedure, if given, limit the result to that series.
+        Stations are requested in batches of MAX_FEATURES_PER_REQUEST.
+        """
+        frames = [
+            self.parse_data_availability(
+                self.request(self.actions.GetDataAvailability, batch, property, procedure)
+            )
+            for batch in self.divide_chunks(_as_list(features), MAX_FEATURES_PER_REQUEST)
+        ]
+        if not frames:
+            return self.parse_data_availability(types.SimpleNamespace(text=_EMPTY_GDA_RESPONSE))
+        return pd.concat(frames, ignore_index=True)
+
+    def _stations_with_data(self, stations, property, procedure, t_begin, t_end):
+        """Keep the stations that hold the series in [t_begin, t_end].
+
+        Stations whose period BoM reports as missing are kept, to be safe. If
+        the availability check fails, all stations are kept.
+        """
+        if not self.check_availability or not stations:
+            return stations
+        try:
+            availability = self.get_data_availability(stations, property, procedure)
+        except requests.RequestException as e:
+            logger.warning('Data availability check failed (%s); requesting all %d stations', e, len(stations))
+            return stations
+
+        keep = availability.begin.isna()
+        if t_begin is not None and t_end is not None:
+            begin = _utc_timestamp(self._parse_request_datetime(t_begin))
+            end = _utc_timestamp(self._parse_request_datetime(t_end))
+            keep |= (availability.begin <= end) & (availability.end >= begin)
+        else:
+            keep |= availability.begin.notna()
+        with_data = set(availability.station[keep])
+        filtered = [s for s in stations if s in with_data]
+        logger.info('%d of %d stations have %s %s data in the requested period',
+                    len(filtered), len(stations), property, procedure)
+        return filtered
 
     def extract_feature(self, su, geojson_feature, feat):
         long_station_no = feat['wml2:MonitoringPoint']['gml:identifier']['#text']
