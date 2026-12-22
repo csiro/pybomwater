@@ -25,12 +25,22 @@ From source:
 ## Usage
 see [Jupyter Notebook example](https://github.com/csiro-hydroinformatics/bomwater-notebook)
 
----
-**NOTE**
+### Station cache
+`BomWater()` loads BoM's capabilities and full station list (about 140,000
+stations) from a cache. The package ships one; if the cache in use is more than
+90 days old, `BomWater()` refreshes it from BoM into `~/pybomwater/cache`. That
+downloads about 80 MB and takes a few minutes, and it logs a warning first. If
+the refresh fails (for example, offline), it keeps using the old cache.
 
-The first time a BomWater object is instantiated (bm = bom_water.BomWater()) a cache of data is created.  This process obtains data from the BoM service and will take a little while to complete.  Once cached this process is not repeated and performance will return to normal.
+- `BomWater(cache_max_age_days=None)` (or the environment variable
+  `PYBOMWATER_CACHE_REFRESH=0`) turns automatic refresh off; another number
+  changes the limit.
+- `bm.refresh_cache()` refreshes on demand; `bm.cache_age()` says how old the
+  cache in use is.
 
----
+BoM renames stations from time to time, so names on `bm.features` can change
+when the cache refreshes. In code that should keep working, use station IDs,
+e.g. `"http://bom.gov.au/waterdata/services/stations/410779"`.
 
 ### Data availability
 `get_data_availability` lists the time series BoM holds for one or more stations,
