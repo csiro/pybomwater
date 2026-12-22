@@ -7,6 +7,12 @@ on:
     tags:
       - "v*"
 
+# One release at a time; a second run waits rather than overlapping. Never
+# cancel a run in progress: it may be part-way through publishing.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: read
 

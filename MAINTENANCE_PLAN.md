@@ -110,8 +110,8 @@ Phase 2 notes:
 In order:
 - [x] Refresh the shipped station cache (done 2026-12-22: 139,577 stations, `stations.json` 33 MB, was 60 MB because the old file was indented): `BomWater(cache_max_age_days=None).refresh_cache('pybomwater/cache')` (rewrites `stations.json`, ~33 MB, and `cache_info.json`), so new installs don't refresh on first use
 - [x] Bump `pybomwater/_version.py` to `0.2.0rc1` (PR); status badge and classifier Alpha -> Beta; website badge relabelled "BoM Water Data: online/offline"
-- [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`.
-- [ ] Dry run: run "Release to TestPyPI" from the Actions tab; install from TestPyPI in a clean venv and import it
+- [x] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`.
+- [x] Dry run: run "Release to TestPyPI" from the Actions tab; install from TestPyPI in a clean venv and import it (2026-12-22: 0.2.0rc1 on TestPyPI; installed in a clean Python 3.11 venv, imports, live GetCapabilities OK. Two runs started a minute apart; the second re-uploaded identical files, which TestPyPI accepts without change. Both release workflows now have a `concurrency` group)
 - [ ] Optional: add a required reviewer to the `pypi` environment so publishing waits for approval
 - [ ] Bump to `0.2.0` (PR), then tag `v0.2.0` on main and push the tag
 - [ ] Delete the old `PYPI_API_TOKEN` and `PYPI_TEST_API_TOKEN` secrets
