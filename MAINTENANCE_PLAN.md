@@ -81,15 +81,16 @@ Phase 2 notes:
 - [ ] Note: GitHub disables scheduled workflows after 60 days without repository activity; re-enable from the Actions tab if that happens
 - [x] #5: `request()` raises `HTTPError` (status and body) on errors and retries 429/5xx; every BoM call goes through it. Offline tests added (`test/test_request.py`)
 - [x] #10: `IndexError` on a water temperature query. Still reproducible on 2026-12-22, now in `parse_data`: BoM answers a query with no data with an empty `<sos:GetObservationResponse/>` (no `generationDate`), and `parse_data` indexed `[0]` into it. Fixed; offline and recorded tests added. The issue's query now completes (167 requests, about 3 minutes, no stations with data)
-- [ ] Follow-up (#12): spatial queries request every matched station even when none has data for the series (863 stations in #10's case). Check `GetDataAvailability` first and skip stations without the series
-- [ ] #12: stronger parsing of responses. Part 1 done (2026-12-22), after probing BoM's real error and empty responses:
+- [x] #12 part 2: `get_observations` / `get_spatially_filtered_observations` check `GetDataAvailability` (filtered by property and procedure, batches of 100) and request only stations with the series in the period. #10's query: 167 requests / 184 s down to 6 / 7 s. A dense query (432 of 821 stations with data) costs about 25% more requests, with identical stations returned. Stations without data are no longer in the results. `BomWater(check_availability=False)` turns it off; a failed check falls back to all stations
+- [x] Found while doing part 2: BoM's edge returns HTTP 403 for request bodies over ~16 KB (between 100 and 200 stations). Station searches, availability checks and observation chunks are now capped at 100 stations (`MAX_FEATURES_PER_REQUEST`)
+- [x] #12: stronger parsing of responses. Part 1 done (2026-12-22), after probing BoM's real error and empty responses:
   - BoM's OGC `ExceptionReport` (sent with HTTP 500, e.g. "Could not parse date.") raises `BomWaterError` (an `HTTPError`) with `code` and `text`; client-error codes such as `InvalidParameterValue` are no longer retried
   - times that aren't ISO 8601, or end before begin, raise `ValueError` before sending
   - empty or single-station GetFeatureOfInterest responses no longer crash `create_feature_list`; a non-SOAP or wrong response raises a `ValueError` naming what was found
   - new `parse_data_availability` / `get_data_availability` (DataFrame)
   - `request_observations` no longer turns errors into `assert False`
   - tests: `test/test_parsing.py` (offline), recorded unknown-station test, `test_get_data_availability` checks content
-  - Part 2: the GetDataAvailability pre-check below
+  - Part 2: done, see below
 - [ ] Note: BoM doesn't validate property or procedure names (a typo gives an empty result). Consider warning when a name isn't in the cached capabilities
 
 ## Phase 5: docs
