@@ -70,9 +70,10 @@ Phase 2 notes:
 - [x] #14: `bom_url_KVP_builder` (`pybomwater/bom_water.py`) still uses `http://www.bom.gov.au`; now https, with tests that every request URL is https
 - [x] Replace the bare `except:` in `_parse_float` (now `TypeError, ValueError`); replace `print` with `logging` (`logging.getLogger("pybomwater.bom_water")`; cache-creation messages are INFO, so no longer shown by default)
 - [x] Register the `load_bom` and `notebook_bom` markers in `pytest.ini` (done in #21)
-- [x] Live test fixture: `Loveday_Disposal_Basin_at_Cobdogla_Swamp` no longer exists at BoM; replaced with `Cobdogla_Swp` (A4261081), also in the MDB buffer
+- [x] Live test fixture: `Loveday_Disposal_Basin_at_Cobdogla_Swamp` wasn't in the shipped cache; replaced with `Cobdogla_Swp` (A4261081). See the station cache correction below: it's the same station under an older name
 - [x] Live-test gating moved from `conftest.py` into `test_core.py` (`@live_bom`: `unittest.skipUnless` + `pytest.mark.live_bom`), so it works under VS Code's unittest runner too
-- [ ] The shipped station cache (`pybomwater/cache/stations.json`) dates from 2023-10; refresh it and decide how tests should cope with BoM renaming or removing stations
+- [x] Station cache: automatic refresh. `BomWater(cache_max_age_days=90)` refreshes a cache older than 90 days from BoM into `~/pybomwater/cache` (80 MB, ~2.5 minutes, warning logged first); a failed refresh keeps the old cache. `refresh_cache()` and `cache_age()` are public. Age comes from a new `cache_info.json`; the newer of the user and package caches is used. Tests and CI set `PYBOMWATER_CACHE_REFRESH=0` (in `test/__init__.py`)
+- [x] Correction: the Loveday station (A4261081) was never removed from BoM. BoM lists it as `Loveday_Disposal_Basin_at_Cobdogla_Swamp`; the shipped 2023 cache has an older name, `Cobdogla_Swp`. 3,119 stations were renamed between the 2023 cache and December 2026, and 15,036 added (23 removed). Tests now use station IDs, not `bm.features` names
 - [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?). Full live run passed 12/12 on 2026-12-22; watch for recurrence in the weekly live run
 - [x] Recorded responses: 9 of the 12 BoM tests now replay responses recorded with vcrpy (`test/cassettes/*.yaml.gz`, 136 KB, gzipped by a custom persister) and run offline in CI and VS Code: default run 27 passed, 5 skipped (was 18 / 14). `@bom_service` in `test_core.py`: replay by default, `PYBOMWATER_RUN_LIVE=1` for live, `PYBOMWATER_RECORD=1` to re-record. Three tests (`test_duplicate_dates`, `test_single_feature_obs`, `test_create_feature_geojson_list`) are live-only: their responses are 25 to 128 MB raw (0.9 to 3.5 MB gzipped).
 - [ ] Consider smaller variants of the three live-only tests (e.g. a 2-year range) that can be recorded
@@ -105,6 +106,7 @@ Phase 2 notes:
 ## Wrap-up: release 0.2.0
 
 In order:
+- [ ] Refresh the shipped station cache: `BomWater(cache_max_age_days=None).refresh_cache('pybomwater/cache')` (rewrites `stations.json`, ~33 MB, and `cache_info.json`), so new installs don't refresh on first use
 - [ ] Bump `pybomwater/_version.py` to `0.2.0rc1` (PR)
 - [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`.
 - [ ] Dry run: run "Release to TestPyPI" from the Actions tab; install from TestPyPI in a clean venv and import it

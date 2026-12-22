@@ -27,6 +27,10 @@ import pandas as pd
 
 FTEST = Path(__file__).resolve().parent
 
+# Tests use station IDs: BoM renames stations (3,119 names changed between the
+# 2023 cache and December 2026), so bm.features.<name> isn't stable.
+STATION = 'http://bom.gov.au/waterdata/services/stations/{}'.format
+
 RUN_LIVE = os.environ.get('PYBOMWATER_RUN_LIVE') == '1'
 RECORD = os.environ.get('PYBOMWATER_RECORD') == '1'
 CASSETTES = FTEST / 'cassettes'
@@ -363,21 +367,23 @@ class test_core(unittest.TestCase):
         t_end = "2019-12-31T00:00:00+10"
 
         features = []
-        features.append(_bm.features.West_of_Dellapool)
-        features.append(_bm.features.LK_VIC)
+        west_of_dellapool = STATION('GW403571.2.2')
+        lk_vic = STATION('GW500594.1.1')
+        features.append(west_of_dellapool)
+        features.append(lk_vic)
         prop = _bm.properties.Ground_Water_Level
         proced = _bm.procedures.Pat9_C_B_1
         bbox = [None, None]
         results = _bm.get_observations(features, prop, proced, t_begin, t_end, bbox)
         assert len(results) > 0, "No observational data found"
         for result in results:
-            da = result[_bm.features.West_of_Dellapool]
+            da = result[west_of_dellapool]
             assert da.property == prop
             assert da.procedure == proced
             assert len(da.time) > 0
             # LK_VIC's Pat9_C_B_1 series ends in 2002 (per GetDataAvailability and
             # GetObservation), so the availability check leaves it out.
-            assert _bm.features.LK_VIC not in result
+            assert lk_vic not in result
 
     @bom_service
     def test_get_observation_check_daily(self):
@@ -387,7 +393,7 @@ class test_core(unittest.TestCase):
         t_end = "2030-12-31T00:00:00+10"
 
         features = []
-        f= _bm.features.MOWAMBA___LYNWOOD#'http://bom.gov.au/waterdata/services/stations/222027'
+        f = STATION('222027')  # MOWAMBA @ LYNWOOD
         features.append(f)
 
         prop = _bm.properties.Water_Temperature
@@ -435,9 +441,8 @@ class test_core(unittest.TestCase):
         procedure = _bm.procedures.Pat1_C_B_1_DailyMean
         prop = _bm.properties.Water_Temperature
         features = []
-        features.append(_bm.features.Long_Gully_at_Philip)
-        # Loveday_Disposal_Basin_at_Cobdogla_Swamp is no longer in BoM's station list
-        features.append(_bm.features.Cobdogla_Swp)
+        features.append(STATION('410746'))  # Long Gully at Philip
+        features.append(STATION('A4261081'))  # Loveday Disposal Basin at Cobdogla Swamp
         response = _bm.request(_bm.actions.GetFeatureOfInterest, features, None, None, None, None, None, None  )
         response_json = _bm.xml_to_json(response.text)
         '''bomwater creates a FeatureCollection which can be used for mapping'''

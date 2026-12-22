@@ -1,0 +1,4 @@
+{
+    "created": "2023-10-11T00:00:00+00:00",
+    "note": "Station list shipped with the package; refresh it before each release with BomWater().refresh_cache('pybomwater/cache')"
+}

@@ -5,7 +5,7 @@ import pytz
 import json
 import xmltodict
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import time
@@ -20,6 +20,10 @@ import random
 from statistics import mean
 
 logger = logging.getLogger(__name__)
+
+CACHE_FILES = ('waterML_GetCapabilities.json', 'stations.json')
+CACHE_INFO = 'cache_info.json'
+DEFAULT_CACHE_MAX_AGE_DAYS = 90
 
 # BoM's network edge rejects request bodies over about 16 KB with HTTP 403,
 # which is roughly 150 stations. Keep every station list below that.
@@ -131,7 +135,8 @@ class Procedure(Builder_Property):
 
 class BomWater():
 
-    def __init__(self, request_interval=1.0, request_timeout=120, max_retries=3, chunk_sample_size=5, check_availability=True):
+    def __init__(self, request_interval=1.0, request_timeout=120, max_retries=3, chunk_sample_size=5, check_availability=True,
+                 cache_max_age_days=DEFAULT_CACHE_MAX_AGE_DAYS):
         self._module_dir = Path(__file__).resolve().parent
         self.actions = Action()
         self.features = Feature()
@@ -148,45 +153,128 @@ class BomWater():
         self.chunk_sample_size = chunk_sample_size
         self._last_request_at = 0
 
+        # Station list and capabilities. The package ships a copy; refreshes go
+        # to the user cache, and the newer of the two is used.
         self.cache = os.path.join(str(os.path.expanduser("~")), 'pybomwater', 'cache')
         self.package_cache = self._module_dir / 'cache'
-        self.waterML_GetCapabilities = self._cache_file('waterML_GetCapabilities.json')
-        self.stations = self._cache_file('stations.json')
-        self.check_cache_status()#This should move to user space not be in module space
-        self.init_properties()
+        # Refresh the cache when it's older than this many days; None never refreshes
+        # automatically. PYBOMWATER_CACHE_REFRESH=0 also turns it off (tests and CI).
+        self.cache_max_age_days = cache_max_age_days
+        if os.environ.get('PYBOMWATER_CACHE_REFRESH') == '0':
+            self.cache_max_age_days = None
+        self._properties_loaded = False
+        self._select_cache()
+        self.check_cache_status()
+        self._refresh_cache_if_stale()
+        if not self._properties_loaded:  # a refresh has already loaded them
+            self.init_properties()
 
-    def _cache_file(self, filename):
-        user_path = Path(self.cache) / filename
-        if user_path.exists():
-            return str(user_path)
+    def _cache_created(self, cache_dir):
+        """When the cache in cache_dir was created, or None if it's incomplete.
 
-        package_path = self.package_cache / filename
-        if package_path.exists():
-            return str(package_path)
+        Read from cache_info.json; caches written before it existed use the
+        station file's modification time.
+        """
+        cache_dir = Path(cache_dir)
+        if not all((cache_dir / name).is_file() for name in CACHE_FILES):
+            return None
+        info = cache_dir / CACHE_INFO
+        if info.is_file():
+            try:
+                created = datetime.fromisoformat(json.loads(info.read_text())['created'])
+                return created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+            except (ValueError, KeyError, TypeError):
+                logger.warning('Ignoring unreadable %s', info)
+        return datetime.fromtimestamp((cache_dir / 'stations.json').stat().st_mtime, timezone.utc)
 
-        return str(user_path)
+    def _select_cache(self):
+        """Use the newer complete cache: the user's or the one shipped with the package."""
+        candidates = [
+            (created, Path(cache_dir))
+            for cache_dir in (self.cache, self.package_cache)
+            if (created := self._cache_created(cache_dir)) is not None
+        ]
+        if candidates:
+            self.cache_created, cache_dir = max(candidates, key=lambda c: c[0])
+        else:
+            self.cache_created, cache_dir = None, Path(self.cache)
+        self.waterML_GetCapabilities = str(cache_dir / 'waterML_GetCapabilities.json')
+        self.stations = str(cache_dir / 'stations.json')
+
+    def cache_age(self):
+        """How old the station cache in use is, as a timedelta (None if there's none)."""
+        if self.cache_created is None:
+            return None
+        return datetime.now(timezone.utc) - self.cache_created
 
     def check_cache_status(self):
-        if os.path.exists(self.waterML_GetCapabilities) and os.path.exists(self.stations):
+        """Create the cache if there's none (normally the package ships one)."""
+        if self.cache_created is None:
+            logger.warning('No pybomwater cache found; creating one in %s. '
+                           'This downloads about 80 MB from BoM and takes a few minutes.', self.cache)
+            self.refresh_cache()
+
+    def _refresh_cache_if_stale(self):
+        if self.cache_max_age_days is None:
             return
-        else:
-            logger.info('One-time creation of the pybomwater cache in %s; this takes a little while.', self.cache)
-            if not os.path.exists(self.cache):
-                os.makedirs(self.cache)
+        age = self.cache_age()
+        if age is None or age <= timedelta(days=self.cache_max_age_days):
+            return
+        logger.warning(
+            'The pybomwater station cache is %d days old (limit %s); refreshing it from BoM. '
+            'This downloads about 80 MB and takes a few minutes. '
+            'BomWater(cache_max_age_days=None) skips this.',
+            age.days, self.cache_max_age_days)
+        try:
+            self.refresh_cache()
+        except Exception as e:  # never stop BomWater() from working
+            logger.warning('Could not refresh the station cache (%s); using the cache from %s.',
+                           e, self.cache_created.date())
 
-            if not os.path.exists(self.waterML_GetCapabilities):
-                self.waterML_GetCapabilities = str(Path(self.cache) / 'waterML_GetCapabilities.json')
-                response = self.request(self.actions.GetCapabilities)
-                self.xml_to_json_via_file(response.text, self.waterML_GetCapabilities)
+    def refresh_cache(self, cache_dir=None):
+        """Download BoM's capabilities and full station list into the cache.
 
-            if not os.path.exists(self.stations):
-                self.stations = str(Path(self.cache) / 'stations.json')
-                response = self.request(self.actions.GetFeatureOfInterest)
-                self.create_feature_list(self.xml_to_json(response.text), self.stations)
-            # self.xml_to_json_via_file(response.text, os.path.join(self._module_dir, 'cache/stations.json'))
-            logger.info('Finished creating the pybomwater cache.')
+        Writes to cache_dir (default: the user cache, ~/pybomwater/cache)
+        and reloads bm.properties, bm.procedures and bm.features. Existing
+        files are replaced only once everything has downloaded. Returns the
+        cache directory.
+        """
+        cache_dir = Path(cache_dir or self.cache)
+        capabilities = self.xml_to_json(self.request(self.actions.GetCapabilities).text)
+        stations = self.create_feature_list(
+            self.xml_to_json(self.request(self.actions.GetFeatureOfInterest).text), None)
+        if not stations['features']:
+            raise ValueError('BoM returned no stations; keeping the existing cache')
+        info = {
+            'created': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+            'stations': len(stations['features']),
+            'pybomwater': __version__,
+        }
+
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        contents = {
+            'waterML_GetCapabilities.json': json.dumps(capabilities, indent=4, sort_keys=True),
+            'stations.json': str(stations),
+            CACHE_INFO: json.dumps(info, indent=4),
+        }
+        for name, text in contents.items():  # cache_info.json last
+            tmp = cache_dir / f'.{name}.tmp'
+            tmp.write_text(text, encoding='utf-8')
+            os.replace(tmp, cache_dir / name)
+        logger.info('Refreshed the pybomwater cache in %s: %d stations', cache_dir, info['stations'])
+
+        # Use the cache just written, wherever it is.
+        self.cache_created = datetime.fromisoformat(info['created'])
+        self.waterML_GetCapabilities = str(cache_dir / 'waterML_GetCapabilities.json')
+        self.stations = str(cache_dir / 'stations.json')
+        self.features = Feature()
+        self.properties = Property()
+        self.procedures = Procedure()
+        self.init_properties()
+        return cache_dir
 
     def init_properties(self):
+        self._properties_loaded = True
         getCap_json = ''
         with open(self.waterML_GetCapabilities) as json_file:
             getCap_json = json.load(json_file)
