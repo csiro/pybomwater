@@ -1,10 +1,16 @@
 name: Release to TestPyPI
 
 # Manual dry run of the release: build, check, and publish to TestPyPI.
-# TestPyPI refuses a version it already has, so bump _version.py first
-# (e.g. 0.2.0rc1) when re-testing.
+# TestPyPI keeps the first files uploaded for a version: re-uploading identical
+# files succeeds without change, different ones are refused. Bump
+# _version.py (e.g. 0.2.0rc2) to test a changed build.
 on:
   workflow_dispatch:
+
+# One dry run at a time; a second run waits rather than overlapping.
+concurrency:
+  group: release-testpypi
+  cancel-in-progress: false
 
 permissions:
   contents: read
