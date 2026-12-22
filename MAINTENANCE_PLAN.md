@@ -60,23 +60,23 @@ Phase 2 notes:
 - [x] Remove `environment.yml`, `.travis.yml`, `test/Untitled-1.json`
 - [x] `requirements-notebooks.txt` replaced by a `notebooks` dependency group in `pyproject.toml` (`uv sync --group notebooks`), ranges following the notebook repo. Added `netcdf4`, which the notebook test needs and which used to come in via the old Poetry dependencies. All three notebooks pass against this checkout (2026-12-22); the default environment's versions are unchanged.
 - [x] Security follow-up: merging the `notebooks` group added 50 Dependabot alerts in `uv.lock` (Pillow, tornado, soupsieve, via matplotlib / Jupyter / nbconvert). The patched releases need Python 3.11+ (soupsieve 3.11.5+), so the lock kept vulnerable versions for older Pythons. Fixed by limiting the group to Python 3.12+ (`[tool.uv.dependency-groups]`), matching the notebook repo. `pip-audit` over every locked version: no known vulnerabilities. The package itself still supports 3.10.
-- [x] Drop Python 3.10 (end of life since 2026-10): `requires-python = ">=3.11"`; CI matrix 3.11 to 3.14. Needed because Dependabot pins each upgrade for every supported Python, and current geopandas, pandas, shapely and xarray need 3.11+, so its core updates all failed. Ruleset: `test (3.10)` removed; add `test (3.14)` after this merges. Resolves #13 at release.
+- [x] Drop Python 3.10 (end of life since 2026-10): `requires-python = ">=3.11"`; CI matrix 3.11 to 3.14. Needed because Dependabot pins each upgrade for every supported Python, and current geopandas, pandas, shapely and xarray need 3.11+, so its core updates all failed. Ruleset: `test (3.10)` removed, `test (3.14)` added. Resolves #13 at release.
 - [ ] After the next Dependabot run: review the pandas 3 upgrade carefully (copy-on-write, new string dtype) rather than merging on green CI alone
 - [x] One license statement: `LICENSE` (CSIRO Open Source Software Licence, a BSD / MIT variation) is authoritative and `pyproject.toml` points to it; README badge and text corrected from "MIT"
 - [ ] Close #13 (overly specific Python version requirements) once the new ranges ship (moved to wrap-up)
 
 ## Phase 4: code and tests
 
-- [ ] #14: `bom_url_KVP_builder` (`pybomwater/bom_water.py`) still uses `http://www.bom.gov.au`
-- [ ] Replace the bare `except:` in `_parse_float`; replace `print` with `logging`
+- [x] #14: `bom_url_KVP_builder` (`pybomwater/bom_water.py`) still uses `http://www.bom.gov.au`; now https, with tests that every request URL is https
+- [x] Replace the bare `except:` in `_parse_float` (now `TypeError, ValueError`); replace `print` with `logging` (`logging.getLogger("pybomwater.bom_water")`; cache-creation messages are INFO, so no longer shown by default)
 - [x] Register the `load_bom` and `notebook_bom` markers in `pytest.ini` (done in #21)
 - [x] Live test fixture: `Loveday_Disposal_Basin_at_Cobdogla_Swamp` no longer exists at BoM; replaced with `Cobdogla_Swp` (A4261081), also in the MDB buffer
-- [ ] Live-test gating lives in `conftest.py`, so it only works under pytest. Under unittest (e.g. VS Code's unittest runner) every live test runs. Either set VS Code to pytest, or move the gating into the tests (`unittest.skipUnless`)
+- [x] Live-test gating moved from `conftest.py` into `test_core.py` (`@live_bom`: `unittest.skipUnless` + `pytest.mark.live_bom`), so it works under VS Code's unittest runner too
 - [ ] The shipped station cache (`pybomwater/cache/stations.json`) dates from 2023-10; refresh it and decide how tests should cope with BoM renaming or removing stations
-- [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?)
+- [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?). Full live run passed 12/12 on 2026-12-22; watch for recurrence in the weekly live run
 - [ ] Recorded responses: only 9 of 23 tests run by default; the 12 live `test_core.py` tests (request building and parsing for GetCapabilities, GetFeatureOfInterest, GetDataAvailability, GetObservation) never run in CI. Save real BoM responses once (files in `test/test_data/`, as `test_parse_get_data` already does with `response.xml`, or `pytest-recording`) and replay them, so most of these run offline on every PR. Keep a way to re-record when BoM changes.
 - [ ] Scheduled live run: a CI workflow on a weekly `schedule` (plus `workflow_dispatch`) that runs `PYBOMWATER_RUN_LIVE=1 pytest -m live_bom` on one Python version, to catch BoM-side changes (removed stations, response format changes). Not a required check; open an issue or notify on failure. Mind BoM rate limits (see above).
-- [ ] #5: check that response status codes are now checked; close if so
+- [x] #5: `request()` raises `HTTPError` (status and body) on errors and retries 429/5xx; every BoM call goes through it. Offline tests added (`test/test_request.py`)
 - [ ] #10: `IndexError` on a water temperature query
 - [ ] #12: stronger parsing of responses
 
@@ -98,6 +98,6 @@ In order:
 - [ ] Optional: add a required reviewer to the `pypi` environment so publishing waits for approval
 - [ ] Bump to `0.2.0` (PR), then tag `v0.2.0` on main and push the tag
 - [ ] Delete the old `PYPI_API_TOKEN` and `PYPI_TEST_API_TOKEN` secrets
-- [ ] Close #13 and any other issues the release fixes
+- [ ] Close #13, #5 and #14, and any other issues the release fixes
 - [ ] Notebook repo (`csiro-hydroinformatics/bomwater-notebook`): bump its `pybomwater` pin and the pins 0.2.0 needs (`geopandas` 0.14.4 to >=1.0), then rebuild Binder. The notebooks already pass against these dependency versions (Phase 3).
 - [ ] Delete this file or move what is left into issues
