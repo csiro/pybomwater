@@ -223,6 +223,15 @@ class test_core(unittest.TestCase):
         assert qual[10] == 295
         assert qual[110] == 172
 
+    @bom_service
+    def test_get_feature_of_interest_unknown_station(self):
+        """#12: a station search that matches nothing gives an empty collection."""
+        _bm = bm.BomWater()
+        response = _bm.request(_bm.actions.GetFeatureOfInterest,
+                               ['http://bom.gov.au/waterdata/services/stations/NOPE999'])
+        features = _bm.create_feature_list(_bm.xml_to_json(response.text), None)
+        assert features['features'] == []
+
     def test_parse_data_empty_response(self):
         """#10: a query with no data returns an empty result, not IndexError."""
         response = types.SimpleNamespace(text=EMPTY_GET_OBSERVATION_RESPONSE)
@@ -337,9 +346,13 @@ class test_core(unittest.TestCase):
         prop = _bm.properties.Water_Course_Discharge
 
         response = _bm.request(_bm.actions.GetDataAvailability, features, prop=None, proced=None, begin=t_begin, end=t_end, lower_corner=None, upper_corner=None)
-        #This needs a parser
-        print(response.text)
-        assert response.status_code == 200
+        availability = _bm.parse_data_availability(response)
+
+        assert len(availability) > 0, 'No data availability returned'
+        assert (availability.station == features[0]).all()
+        daily = availability[(availability.procedure == procedure) & (availability.property == prop)]
+        assert len(daily) == 1, f'Expected one {procedure} {prop} series'
+        assert daily.begin.iloc[0] < daily.end.iloc[0]
 
     @bom_service
     def test_get_observation(self):

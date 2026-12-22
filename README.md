@@ -32,6 +32,27 @@ The first time a BomWater object is instantiated (bm = bom_water.BomWater()) a c
 
 ---
 
+### Data availability
+`get_data_availability` lists the time series BoM holds for one or more stations,
+as a pandas DataFrame (station, property, procedure, begin, end):
+
+```python
+from pybomwater.bom_water import BomWater
+
+bm = BomWater()
+availability = bm.get_data_availability(["http://bom.gov.au/waterdata/services/stations/410779"])
+```
+
+### Errors and empty results
+- A query that matches no data (no stations, or no observations for the series)
+  returns an empty result rather than raising.
+- BoM does not validate property or procedure names: a misspelt name also gives
+  an empty result, so use the names on `bm.properties` and `bm.procedures`.
+- Times that aren't ISO 8601, or an end before the begin, raise `ValueError`
+  before any request is sent.
+- When BoM rejects a request it raises `pybomwater.bom_water.BomWaterError`
+  (a `requests.HTTPError`) with BoM's exception `code` and `text`.
+
 ## Running tests
 `uv run pytest` runs offline. Tests that call the BoM SOS service (marked
 `bom_service`) replay responses recorded from BoM, stored gzipped in
