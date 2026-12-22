@@ -2,12 +2,11 @@
 
 import json
 import os
-import tempfile
-import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+import pytest
 import requests
 
 import pybomwater.bom_water as bm
@@ -71,129 +70,128 @@ def _write_cache(cache_dir, created=None):
     return cache_dir
 
 
-class CacheTestCase(unittest.TestCase):
-
-    def setUp(self):
-        self.bom = bm.BomWater(request_interval=0)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
-        self.now = datetime.now(timezone.utc)
+@pytest.fixture
+def bom():
+    return bm.BomWater(request_interval=0)
 
 
-class TestCacheAge(CacheTestCase):
+@pytest.fixture
+def now():
+    return datetime.now(timezone.utc)
 
-    def test_created_is_read_from_cache_info(self):
-        cache = _write_cache(self.tmp / 'c', created=self.now - timedelta(days=10))
-        self.assertEqual(self.bom._cache_created(cache), self.now - timedelta(days=10))
 
-    def test_without_cache_info_the_station_file_time_is_used(self):
-        cache = _write_cache(self.tmp / 'c')
-        stamp = (self.now - timedelta(days=3)).timestamp()
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records
+            if r.name == 'pybomwater.bom_water' and r.levelname == 'WARNING']
+
+
+class TestCacheAge:
+
+    def test_created_is_read_from_cache_info(self, bom, tmp_path, now):
+        cache = _write_cache(tmp_path / 'c', created=now - timedelta(days=10))
+        assert bom._cache_created(cache) == now - timedelta(days=10)
+
+    def test_without_cache_info_the_station_file_time_is_used(self, bom, tmp_path, now):
+        cache = _write_cache(tmp_path / 'c')
+        stamp = (now - timedelta(days=3)).timestamp()
         os.utime(cache / 'stations.json', (stamp, stamp))
-        self.assertAlmostEqual(self.bom._cache_created(cache).timestamp(), stamp, places=0)
+        assert bom._cache_created(cache).timestamp() == pytest.approx(stamp, abs=1)
 
-    def test_unreadable_cache_info_falls_back_with_a_warning(self):
-        cache = _write_cache(self.tmp / 'c')
+    def test_unreadable_cache_info_falls_back_with_a_warning(self, bom, tmp_path, caplog):
+        cache = _write_cache(tmp_path / 'c')
         (cache / bm.CACHE_INFO).write_text('not json')
-        with self.assertLogs('pybomwater.bom_water', 'WARNING'):
-            self.assertIsNotNone(self.bom._cache_created(cache))
+        assert bom._cache_created(cache) is not None
+        assert _warnings(caplog)
 
-    def test_incomplete_cache_has_no_age(self):
-        cache = self.tmp / 'c'
+    def test_incomplete_cache_has_no_age(self, bom, tmp_path):
+        cache = tmp_path / 'c'
         cache.mkdir()
         (cache / 'stations.json').write_text('{}')
-        self.assertIsNone(self.bom._cache_created(cache))
+        assert bom._cache_created(cache) is None
 
-    def test_shipped_cache_has_a_date(self):
-        self.assertIsNotNone(self.bom._cache_created(self.bom.package_cache))
+    def test_shipped_cache_has_a_date(self, bom):
+        assert bom._cache_created(bom.package_cache) is not None
 
 
-class TestCacheChoice(CacheTestCase):
+class TestCacheChoice:
 
-    def _select(self, user_created, package_created):
-        self.bom.cache = str(_write_cache(self.tmp / 'user', user_created))
-        self.bom.package_cache = _write_cache(self.tmp / 'package', package_created)
-        self.bom._select_cache()
-        return Path(self.bom.stations).parent.name
+    @staticmethod
+    def _select(bom, tmp_path, user_created, package_created):
+        bom.cache = str(_write_cache(tmp_path / 'user', user_created))
+        bom.package_cache = _write_cache(tmp_path / 'package', package_created)
+        bom._select_cache()
+        return Path(bom.stations).parent.name
 
-    def test_newer_user_cache_is_used(self):
-        self.assertEqual(self._select(self.now, self.now - timedelta(days=100)), 'user')
+    def test_newer_user_cache_is_used(self, bom, tmp_path, now):
+        assert self._select(bom, tmp_path, now, now - timedelta(days=100)) == 'user'
 
-    def test_newer_package_cache_is_used(self):
+    def test_newer_package_cache_is_used(self, bom, tmp_path, now):
         # e.g. after upgrading to a release that ships a fresher cache
-        self.assertEqual(self._select(self.now - timedelta(days=100), self.now), 'package')
+        assert self._select(bom, tmp_path, now - timedelta(days=100), now) == 'package'
 
 
-class TestAutomaticRefresh(CacheTestCase):
+class TestAutomaticRefresh:
 
-    def _refresh_if_stale(self, age_days, max_age_days=90):
-        self.bom.cache_created = self.now - timedelta(days=age_days)
-        self.bom.cache_max_age_days = max_age_days
-        with mock.patch.object(self.bom, 'refresh_cache') as refresh:
-            self.bom._refresh_cache_if_stale()
+    @staticmethod
+    def _refresh_if_stale(bom, now, age_days, max_age_days=90):
+        bom.cache_created = now - timedelta(days=age_days)
+        bom.cache_max_age_days = max_age_days
+        with mock.patch.object(bom, 'refresh_cache') as refresh:
+            bom._refresh_cache_if_stale()
         return refresh.called
 
-    def test_stale_cache_is_refreshed(self):
-        with self.assertLogs('pybomwater.bom_water', 'WARNING') as logs:
-            self.assertTrue(self._refresh_if_stale(age_days=91))
-        self.assertIn('91 days old', logs.output[0])
+    def test_stale_cache_is_refreshed(self, bom, now, caplog):
+        assert self._refresh_if_stale(bom, now, age_days=91)
+        assert '91 days old' in _warnings(caplog)[0]
 
-    def test_fresh_cache_is_not_refreshed(self):
-        self.assertFalse(self._refresh_if_stale(age_days=89))
+    def test_fresh_cache_is_not_refreshed(self, bom, now):
+        assert not self._refresh_if_stale(bom, now, age_days=89)
 
-    def test_none_turns_automatic_refresh_off(self):
-        self.assertFalse(self._refresh_if_stale(age_days=5000, max_age_days=None))
+    def test_none_turns_automatic_refresh_off(self, bom, now):
+        assert not self._refresh_if_stale(bom, now, age_days=5000, max_age_days=None)
 
-    def test_environment_variable_turns_it_off(self):
-        with mock.patch.dict(os.environ, {'PYBOMWATER_CACHE_REFRESH': '0'}):
-            self.assertIsNone(bm.BomWater(cache_max_age_days=1).cache_max_age_days)
+    def test_environment_variable_turns_it_off(self, monkeypatch):
+        monkeypatch.setenv('PYBOMWATER_CACHE_REFRESH', '0')
+        assert bm.BomWater(cache_max_age_days=1).cache_max_age_days is None
 
-    def test_failed_refresh_keeps_the_cache(self):
-        self.bom.cache_created = self.now - timedelta(days=400)
-        self.bom.cache_max_age_days = 90
-        with mock.patch.object(self.bom, 'refresh_cache', side_effect=requests.ConnectionError('offline')):
-            with self.assertLogs('pybomwater.bom_water', 'WARNING') as logs:
-                self.bom._refresh_cache_if_stale()  # doesn't raise
-        self.assertIn('Could not refresh', logs.output[-1])
+    def test_failed_refresh_keeps_the_cache(self, bom, now, caplog):
+        bom.cache_created = now - timedelta(days=400)
+        bom.cache_max_age_days = 90
+        with mock.patch.object(bom, 'refresh_cache', side_effect=requests.ConnectionError('offline')):
+            bom._refresh_cache_if_stale()  # doesn't raise
+        assert 'Could not refresh' in _warnings(caplog)[-1]
 
 
-class TestRefreshCache(CacheTestCase):
+class TestRefreshCache:
 
-    def _bom_answering(self, stations_xml):
-        self.bom.session = mock.Mock()
-        self.bom.session.get.return_value = _response(CAPABILITIES)
-        self.bom.session.post.return_value = _response(stations_xml)
-        return self.bom
+    @staticmethod
+    def _answering(bom, stations_xml):
+        bom.session = mock.Mock()
+        bom.session.get.return_value = _response(CAPABILITIES)
+        bom.session.post.return_value = _response(stations_xml)
+        return bom
 
-    def test_refresh_writes_the_cache_and_reloads_names(self):
-        cache = self.tmp / 'fresh'
-        self._bom_answering(TWO_STATIONS).refresh_cache(cache)
+    def test_refresh_writes_the_cache_and_reloads_names(self, bom, tmp_path, now):
+        cache = tmp_path / 'fresh'
+        self._answering(bom, TWO_STATIONS).refresh_cache(cache)
 
-        self.assertEqual(sorted(p.name for p in cache.iterdir()),
-                         sorted([*bm.CACHE_FILES, bm.CACHE_INFO]))
+        assert sorted(p.name for p in cache.iterdir()) == sorted([*bm.CACHE_FILES, bm.CACHE_INFO])
         info = json.loads((cache / bm.CACHE_INFO).read_text())
-        self.assertEqual(info['stations'], 2)
-        self.assertLess(self.now - datetime.fromisoformat(info['created']), timedelta(minutes=1))
+        assert info['stations'] == 2
+        assert now - datetime.fromisoformat(info['created']) < timedelta(minutes=1)
 
         # Names are reloaded from the new list; old ones are gone.
-        self.assertEqual(
-            self.bom.features.Loveday_Disposal_Basin_at_Cobdogla_Swamp,
-            'http://bom.gov.au/waterdata/services/stations/A4261081',
-        )
-        self.assertEqual(len(self.bom.features.__dict__), 2)
-        self.assertEqual(self.bom.procedures.Pat4_C_B_1_DailyMean, 'Pat4_C_B_1_DailyMean')
-        self.assertEqual(self.bom.properties.Water_Temperature, 'Water Temperature')
+        assert bom.features.Loveday_Disposal_Basin_at_Cobdogla_Swamp == \
+            'http://bom.gov.au/waterdata/services/stations/A4261081'
+        assert len(bom.features.__dict__) == 2
+        assert bom.procedures.Pat4_C_B_1_DailyMean == 'Pat4_C_B_1_DailyMean'
+        assert bom.properties.Water_Temperature == 'Water Temperature'
 
-    def test_empty_station_list_keeps_the_existing_cache(self):
-        cache = _write_cache(self.tmp / 'existing', created=self.now - timedelta(days=200))
+    def test_empty_station_list_keeps_the_existing_cache(self, bom, tmp_path, now):
+        cache = _write_cache(tmp_path / 'existing', created=now - timedelta(days=200))
         before = {p.name: p.read_text() for p in cache.iterdir()}
 
-        with self.assertRaisesRegex(ValueError, 'no stations'):
-            self._bom_answering(_stations_response()).refresh_cache(cache)
+        with pytest.raises(ValueError, match='no stations'):
+            self._answering(bom, _stations_response()).refresh_cache(cache)
 
-        self.assertEqual({p.name: p.read_text() for p in cache.iterdir()}, before)
-
-
-if __name__ == '__main__':
-    unittest.main()
+        assert {p.name: p.read_text() for p in cache.iterdir()} == before

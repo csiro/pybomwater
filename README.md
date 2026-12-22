@@ -76,6 +76,14 @@ Station lists are sent in batches of 100: BoM rejects larger requests (about
 `bom_service`) replay responses recorded from BoM, stored gzipped in
 `test/cassettes/`, so they need no network and don't load BoM's servers.
 
+The tests are plain pytest. In VS Code, the repo's `.vscode/settings.json`
+selects the pytest runner and the `.venv` interpreter, so the Testing panel
+runs the same tests as `uv run pytest`.
+
+To mark a new test that calls BoM, use `@pytest.mark.bom_service` (or
+`@pytest.mark.bom_service(live_only=True)` if its responses are too large to
+record). The recording is `test/cassettes/<test name>.yaml.gz`.
+
 To run them against the live service instead:
 
 `PYBOMWATER_RUN_LIVE=1 uv run pytest -m bom_service`
