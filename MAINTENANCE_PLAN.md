@@ -108,8 +108,8 @@ Phase 2 notes:
 ## Wrap-up: release 0.2.0
 
 In order:
-- [ ] Refresh the shipped station cache: `BomWater(cache_max_age_days=None).refresh_cache('pybomwater/cache')` (rewrites `stations.json`, ~33 MB, and `cache_info.json`), so new installs don't refresh on first use
-- [ ] Bump `pybomwater/_version.py` to `0.2.0rc1` (PR)
+- [x] Refresh the shipped station cache (done 2026-12-22: 139,577 stations, `stations.json` 33 MB, was 60 MB because the old file was indented): `BomWater(cache_max_age_days=None).refresh_cache('pybomwater/cache')` (rewrites `stations.json`, ~33 MB, and `cache_info.json`), so new installs don't refresh on first use
+- [x] Bump `pybomwater/_version.py` to `0.2.0rc1` (PR); status badge and classifier Alpha -> Beta; website badge relabelled "BoM Water Data: online/offline"
 - [ ] **You, on pypi.org:** add a trusted publisher for `pybomwater` (Manage > Publishing): owner `csiro`, repository `pybomwater`, workflow `release.yml`, environment `pypi`. Same on test.pypi.org with workflow `release_test.yml`, environment `testpypi`.
 - [ ] Dry run: run "Release to TestPyPI" from the Actions tab; install from TestPyPI in a clean venv and import it
 - [ ] Optional: add a required reviewer to the `pypi` environment so publishing waits for approval

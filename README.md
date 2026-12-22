@@ -1,8 +1,8 @@
 # BoM Water
 A python tool for requesting data from BoM Sensor Observation Service (SOS2, as WaterML 2.0 format)
 
-![website](https://img.shields.io/website?url=https%3A%2F%2Fwww.bom.gov.au%2Fwaterdata%2F)
-![license](https://img.shields.io/badge/license-CSIRO%20BSD%2FMIT-blue.svg) ![status](https://img.shields.io/badge/status-alpha-blue.svg) [![CI](https://github.com/csiro/pybomwater/actions/workflows/main.yml/badge.svg)](https://github.com/csiro/pybomwater/actions/workflows/main.yml) [![pypi](https://img.shields.io/pypi/v/pybomwater.svg?logo=python&logoColor=white)](https://pypi.org/project/pybomwater/) ![python](https://img.shields.io/pypi/pyversions/pybomwater.svg)
+[![BoM Water Data](https://img.shields.io/website?url=https%3A%2F%2Fwww.bom.gov.au%2Fwaterdata%2F&label=BoM%20Water%20Data&up_message=online&down_message=offline)](https://www.bom.gov.au/waterdata/)
+![license](https://img.shields.io/badge/license-CSIRO%20BSD%2FMIT-blue.svg) ![status](https://img.shields.io/badge/status-beta-blue.svg) [![CI](https://github.com/csiro/pybomwater/actions/workflows/main.yml/badge.svg)](https://github.com/csiro/pybomwater/actions/workflows/main.yml) [![pypi](https://img.shields.io/pypi/v/pybomwater.svg?logo=python&logoColor=white)](https://pypi.org/project/pybomwater/) ![python](https://img.shields.io/pypi/pyversions/pybomwater.svg)
 
 pybomwater accesses the BoM Water Data Sensor Observation Service (SOS), so its data can be brought easily and efficiently into scientific workflows.
 

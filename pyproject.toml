@@ -7,7 +7,7 @@ license = { file = "LICENSE" }
 authors = [{ name = "Andrew Freebairn", email = "andrew.freebairn@csiro.au" }]
 requires-python = ">=3.11"
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Hydrology",
     "Operating System :: OS Independent",
