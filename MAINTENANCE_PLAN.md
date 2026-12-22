@@ -93,7 +93,7 @@ Phase 2 notes:
   - `request_observations` no longer turns errors into `assert False`
   - tests: `test/test_parsing.py` (offline), recorded unknown-station test, `test_get_data_availability` checks content
   - Part 2: done, see below
-- [ ] Note: BoM doesn't validate property or procedure names (a typo gives an empty result). Consider warning when a name isn't in the cached capabilities
+- [x] BoM doesn't validate property or procedure names (a typo gives an empty result). `request()` now logs a warning, once per name, with close matches, when a name isn't in the cached capabilities; the request is still sent. Also fixed: `bm.procedures` values for BoM names with dots were the underscored attribute names (`Day_Mean`), not BoM's (`Day.Mean`); 51 of 193 procedures were affected. No station with data for a dotted procedure was found in 400 sampled, so this is unverified against data
 
 ## Phase 5: docs
 
