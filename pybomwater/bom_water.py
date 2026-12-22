@@ -17,6 +17,7 @@ from pybomwater._version import __version__
 from pybomwater.spatial_util import spatail_utilty
 import math
 import random
+import difflib
 from statistics import mean
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,9 @@ class BomWater():
         if os.environ.get('PYBOMWATER_CACHE_REFRESH') == '0':
             self.cache_max_age_days = None
         self._properties_loaded = False
+        self._known_properties = set()
+        self._known_procedures = set()
+        self._warned_names = set()
         self._select_cache()
         self.check_cache_status()
         self._refresh_cache_if_stale()
@@ -286,16 +290,21 @@ class BomWater():
 
         '''Properties'''
         properties = getCap_json['sos:Capabilities']['sos:contents']['sos:Contents']['swes:observableProperty']
+        self._known_properties = set()
         for prop in properties:
             p = os.path.basename(prop)
             self.properties.set_value(p, p)
+            self._known_properties.add(p)
 
         '''Procedures'''
         offerings = getCap_json['sos:Capabilities']['sos:contents']['sos:Contents']['swes:offering']
+        self._known_procedures = set()
         for off in offerings:
             proc = os.path.basename(off['sos:ObservationOffering']['swes:procedure'])
-            proc = re.sub(r'\W+', '_', proc)
-            self.procedures.set_value(proc, proc)
+            # The attribute name must be an identifier (Day.Mean -> Day_Mean);
+            # the value is BoM's name, which is what requests must send.
+            self.procedures.set_value(re.sub(r'\W+', '_', proc), proc)
+            self._known_procedures.add(proc)
 
         '''Features'''
         getfeature_json = ''
@@ -437,9 +446,32 @@ class BomWater():
 
         return min(60, (2 ** attempt) + random.uniform(0, 1))
 
+    def _check_names(self, prop, proced):
+        """Warn when a property or procedure isn't one BoM lists.
+
+        BoM doesn't validate these names: an unknown one returns no data
+        rather than an error. Each unknown name is warned about once.
+        """
+        for kind, name, known, attrs in (
+            ('property', prop, self._known_properties, 'bm.properties'),
+            ('procedure', proced, self._known_procedures, 'bm.procedures'),
+        ):
+            if name is None or not known or name in known or (kind, name) in self._warned_names:
+                continue
+            self._warned_names.add((kind, name))
+            close = difflib.get_close_matches(str(name), sorted(known), n=3, cutoff=0.6)
+            hint = f' Did you mean {" or ".join(repr(c) for c in close)}?' if close else ''
+            logger.warning(
+                "%r isn't a %s BoM lists, so BoM will return no data for it.%s "
+                "Use the values in %s; the station cache may need refreshing "
+                "(refresh_cache()) if BoM added it recently.",
+                name, kind, hint, attrs,
+            )
+
     def request(self, action, feature=None, prop=None, proced=None, begin=None, end=None, lower_corner=None, upper_corner=None):
         endpoint = f"https://www.bom.gov.au/waterdata/services?service=SOS&version=2.0&request={os.path.basename(action)}"
         self._check_time_range(begin, end)
+        self._check_names(prop, proced)
         payload = self.build_payload(action, feature, prop, proced, begin, end, lower_corner, upper_corner)
         retriable_status_codes = {429, 500, 502, 503, 504}
 

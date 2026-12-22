@@ -65,7 +65,12 @@ Station lists are sent in batches of 100: BoM rejects larger requests (about
 - A query that matches no data (no stations, or no observations for the series)
   returns an empty result rather than raising.
 - BoM does not validate property or procedure names: a misspelt name also gives
-  an empty result, so use the names on `bm.properties` and `bm.procedures`.
+  an empty result, so use the values on `bm.properties` and `bm.procedures`.
+  pybomwater logs a warning, with close matches, the first time a request uses
+  a name that isn't in the station cache's capabilities, and sends the request
+  anyway.
+- Procedure attribute names replace characters that can't be in a Python name
+  with `_`, but the value is BoM's name: `bm.procedures.Day_Mean == 'Day.Mean'`.
 - Times that aren't ISO 8601, or an end before the begin, raise `ValueError`
   before any request is sent.
 - When BoM rejects a request it raises `pybomwater.bom_water.BomWaterError`
