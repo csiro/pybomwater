@@ -97,8 +97,8 @@ Phase 2 notes:
 
 ## Phase 5: docs
 
-- [ ] README: update install instructions for uv; fix links to the old `bom_water` repo and `http://` BoM pages
-- [ ] Move anything still wanted from `tasklist.md` into issues, then delete it
+- [x] README: install instructions (Python 3.11+, PyPI, uv from source); badges point at `csiro/pybomwater` (stale codecov badge removed: CI doesn't upload coverage; Python-versions badge added, with 3.11–3.14 classifiers in `pyproject.toml`); SOS guide links point at `doc/` in this repo; BoM links are https; the BoM Notes metadata link was removed (BoM returns HTTP 500 for it)
+- [x] `tasklist.md` deleted. Most of it was done; two items became issues: #39 (more time filters) and #40 (names that don't work with dot notation: a third of station names start with a digit, and 34,285 stations share a name with another, so `bm.features` can't reach them)
 - [ ] #2: docstrings and a readthedocs site
 - [ ] #11: describe the main way to get observation data
 

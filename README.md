@@ -1,29 +1,38 @@
 # BoM Water
 A python tool for requesting data from BoM Sensor Observation Service (SOS2, as WaterML 2.0 format)
 
-![website](https://img.shields.io/website?url=http%3A%2F%2Fwww.bom.gov.au%2Fwaterdata%2F)
-![license](https://img.shields.io/badge/license-CSIRO%20BSD%2FMIT-blue.svg) ![status](https://img.shields.io/badge/status-alpha-blue.svg) [![CI](https://github.com/csiro-hydroinformatics/pybomwater/actions/workflows/main.yml/badge.svg)](https://github.com/csiro-hydroinformatics/pybomwater/actions/workflows/main.yml) ![pypi](https://img.shields.io/pypi/v/pybomwater.svg?logo=python&logoColor=white) 
-[![codecov](https://codecov.io/gh/csiro-hydroinformatics/pybomwater/branch/main/graph/badge.svg?token=uj1VUQu7dT)](https://codecov.io/gh/csiro-hydroinformatics/pybomwater)
+![website](https://img.shields.io/website?url=https%3A%2F%2Fwww.bom.gov.au%2Fwaterdata%2F)
+![license](https://img.shields.io/badge/license-CSIRO%20BSD%2FMIT-blue.svg) ![status](https://img.shields.io/badge/status-alpha-blue.svg) [![CI](https://github.com/csiro/pybomwater/actions/workflows/main.yml/badge.svg)](https://github.com/csiro/pybomwater/actions/workflows/main.yml) [![pypi](https://img.shields.io/pypi/v/pybomwater.svg?logo=python&logoColor=white)](https://pypi.org/project/pybomwater/) ![python](https://img.shields.io/pypi/pyversions/pybomwater.svg)
 
-
-This package has been developed to access to the BoM Water Data Sensor Observation Service (SOS) with a goal to easily and efficiently integrate data into scientific workflows  
+pybomwater accesses the BoM Water Data Sensor Observation Service (SOS), so its data can be brought easily and efficiently into scientific workflows.
 
 ## License
 CSIRO Open Source Software Licence Agreement, a variation of the BSD / MIT licence (see [LICENSE](LICENSE))
 
 ## Installation
-From pypi:
+Requires Python 3.11 or later.
 
-`pip install pybomwater`
+From PyPI:
 
-From source:
-- Using [`uv`](https://docs.astral.sh/uv/)
-  - `uv sync` creates `.venv` in the project directory and installs the dependencies pinned in `uv.lock`, including the `dev` group (pytest)
-  - `uv run pytest` runs the tests in that environment; in VS Code, `Cmd+Shift+p` > `Python: Select Interpreter` and pick `.venv`
-- Using pip: `pip install .` (or `pip install -e .` for development)
+`pip install pybomwater` (or `uv add pybomwater` in a uv project)
+
+From source, for development, using [`uv`](https://docs.astral.sh/uv/):
+
+```
+git clone https://github.com/csiro/pybomwater.git
+cd pybomwater
+uv sync
+```
+
+`uv sync` creates `.venv` in the project directory and installs the
+dependencies pinned in `uv.lock`, including the `dev` group (pytest).
+`uv run pytest` runs the tests in that environment. VS Code picks up `.venv`
+through the repo's `.vscode/settings.json`.
+
+Without uv: `pip install .` (or `pip install -e .`).
 
 ## Usage
-see [Jupyter Notebook example](https://github.com/csiro-hydroinformatics/bomwater-notebook)
+See the [example notebooks](https://github.com/csiro-hydroinformatics/bomwater-notebook), which also run on Binder.
 
 ### Station cache
 `BomWater()` loads BoM's capabilities and full station list (about 140,000
@@ -120,13 +129,12 @@ against the current `pybomwater` checkout. Install its optional runtime (the
 `PYBOMWATER_RUN_NOTEBOOKS=1 uv run --group notebooks pytest -m notebook_bom -s`
 
 ## Documentation
-Bureau of Meteorology (BoM) documentation on using their SOS service is available at the following links:
-* [BoM Water Data service ](http://www.bom.gov.au/waterdata/services)
-* [BoM Notes](http://www.bom.gov.au/metadata/catalogue/19115/ANZCW0503900528)
-* [BoM Guide to Sensor Observation Services (SOS2)](https://github.com/csiro-hydroinformatics/bom_water/blob/main/doc/Guide_to_Sensor_Observation_Services_(SOS2)_for_Water_Data_Online_v1.0.1.pdf)
+Bureau of Meteorology (BoM) documentation on using their SOS service:
+* [BoM Water Data service](https://www.bom.gov.au/waterdata/services)
+* [BoM Guide to Sensor Observation Services (SOS2) for Water Data Online](doc/Guide_to_Sensor_Observation_Services_%28SOS2%29_for_Water_Data_Online_v1.0.1.pdf) (v1.0.1, in this repo)
 
-### [The following cells implement requests that access the BoM SOS2 service.](https://github.com/csiro-hydroinformatics/bom_water/blob/main/doc/Guide_to_Sensor_Observation_Services_(SOS2)_for_Water_Data_Online_v1.0.1.pdf#page=14) 
-### GetCapabilties
+### [The SOS2 requests pybomwater uses](doc/Guide_to_Sensor_Observation_Services_%28SOS2%29_for_Water_Data_Online_v1.0.1.pdf#page=14)
+### GetCapabilities
 Lists services available and the filters that can be used to select data output by those services. It also provides an overview of parameters, time series types and geographic area covered by the services.
 ### GetFeatureOfInterest
 Provides details about a set of geographical features or locations at which observations are measured. They can be selected according to the parameter measured, type of time series available, and area or point location.
@@ -135,7 +143,7 @@ Lists the type of data available for a ‘feature of interest’ and its coverag
 ### GetObservation
 Returns observations of a specified ‘feature of interest’ and parameter, within a specific time series type. Each observation has a datetime, value, quality and interpolation type.
 
-### [Parameter currently available via SOS2](https://github.com/csiro-hydroinformatics/bom_water/blob/main/doc/Guide_to_Sensor_Observation_Services_(SOS2)_for_Water_Data_Online_v1.0.1.pdf#page=13)
+### [Parameter currently available via SOS2](doc/Guide_to_Sensor_Observation_Services_%28SOS2%29_for_Water_Data_Online_v1.0.1.pdf#page=13)
 |Parameter | Water regulation Data Subcategory |
 |:--- |:--- |
 |Dry Air Temperature  |  4f  |
@@ -154,7 +162,7 @@ Returns observations of a specified ‘feature of interest’ and parameter, wit
 |Water pH  | 9g  |
 |Water Temperature  | 9h  |
 |Wind Direction  | 4  |
-### [Timeseries pattern and aggreated available](https://github.com/csiro-hydroinformatics/bom_water/blob/main/doc/Guide_to_Sensor_Observation_Services_(SOS2)_for_Water_Data_Online_v1.0.1.pdf#page=37)
+### [Time series patterns and aggregations available](doc/Guide_to_Sensor_Observation_Services_%28SOS2%29_for_Water_Data_Online_v1.0.1.pdf#page=37)
 |Time series name | Procedure | Identifier Time series description |
 |:---|:---|:---|
 |DMQaQc.Merged.DailyMean.24HR| Pat1_C_B_1_DailyMean or Pat9_C_B_1_DailyMean | DMQaQc.Merged.AsStored.1 timeseries aggregated to daily means, reported from midnight to midnight. |
@@ -185,5 +193,3 @@ Returns observations of a specified ‘feature of interest’ and parameter, wit
 |DMQaQc.Merged.DailyMin.24HR|Pat6_C_B_1_DailyMin or Pat7_C_B_1_DailyMin | Minimum of values in the DMQaQc.Merged.AsStored.1 timeseries - from midnight to midnight.|
 |DMQaQc.Merged.MonthlyMean.CalMonth|Pat6_C_B_1_MonthlyMean or Pat7_C_B_1_MonthlyMean | DMQaQc.Merged.AsStored.1 timeseries aggregated to monthly means.|
 |DMQaQc.Merged.YearlyMean.CalYear |Pat6_C_B_1_YearlyMean or Pat7_C_B_1_YearlyMean | DMQaQc.Merged.AsStored.1 timeseries aggregated to yearly means.|
-
-## [Task list](https://github.com/csiro-hydroinformatics/bom_water/blob/main/tasklist.md)
