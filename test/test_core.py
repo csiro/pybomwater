@@ -115,6 +115,22 @@ def bom_service(test=None, *, live_only=False):
     return pytest.mark.bom_service(wrapped)
 
 
+# BoM's answer to a GetObservation query that matches no data (#10).
+EMPTY_GET_OBSERVATION_RESPONSE = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope" '
+    'xmlns:sos="http://www.opengis.net/sos/2.0" '
+    'xmlns:wsa="http://www.w3.org/2005/08/addressing">'
+    '<soap12:Header>'
+    '<wsa:To>http://www.w3.org/2005/08/addressing/anonymous</wsa:To>'
+    '<wsa:Action>http://www.opengis.net/def/serviceOperation/sos/core/2.0/GetObservationResponse</wsa:Action>'
+    '<wsa:RelatesTo>0</wsa:RelatesTo>'
+    '</soap12:Header>'
+    '<soap12:Body><sos:GetObservationResponse/></soap12:Body>'
+    '</soap12:Envelope>'
+)
+
+
 class test_core(unittest.TestCase):
 
     # def __init__(self):
@@ -206,6 +222,28 @@ class test_core(unittest.TestCase):
         assert qual[90] == 1075
         assert qual[10] == 295
         assert qual[110] == 172
+
+    def test_parse_data_empty_response(self):
+        """#10: a query with no data returns an empty result, not IndexError."""
+        response = types.SimpleNamespace(text=EMPTY_GET_OBSERVATION_RESPONSE)
+        _bm = bm.BomWater()
+        assert _bm.parse_data(response) == {}
+        assert _bm.values_count(response) == 0
+
+    @bom_service
+    def test_get_observations_with_no_data(self):
+        """#10: station 410779 has no Pat4 daily-mean water temperature."""
+        _bm = bm.BomWater()
+        station = 'http://bom.gov.au/waterdata/services/stations/410779'
+        results = _bm.get_observations(
+            [station],
+            _bm.properties.Water_Temperature,
+            _bm.procedures.Pat4_C_B_1_DailyMean,
+            "2020-01-01T00:00:00+10",
+            "2020-01-31T00:00:00+10",
+            [None, None],
+        )
+        assert results == [{}]
 
     def test_sample_time_windows_do_not_exceed_requested_range(self):
         _bm = bm.BomWater()
