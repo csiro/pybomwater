@@ -80,7 +80,8 @@ Phase 2 notes:
 - [x] Scheduled live run: `.github/workflows/live.yml`, weekly (Sunday 21:00 UTC) and on demand: BoM tests live (`PYBOMWATER_RUN_LIVE=1 pytest -m bom_service`, Python 3.13) plus the companion notebooks against main. A failure opens or comments on a "Live BoM tests failing" issue (label `bug`); the next pass closes it. Not a required check. Also runs on PRs that change the workflow file.
 - [ ] Note: GitHub disables scheduled workflows after 60 days without repository activity; re-enable from the Actions tab if that happens
 - [x] #5: `request()` raises `HTTPError` (status and body) on errors and retries 429/5xx; every BoM call goes through it. Offline tests added (`test/test_request.py`)
-- [ ] #10: `IndexError` on a water temperature query
+- [x] #10: `IndexError` on a water temperature query. Still reproducible on 2026-12-22, now in `parse_data`: BoM answers a query with no data with an empty `<sos:GetObservationResponse/>` (no `generationDate`), and `parse_data` indexed `[0]` into it. Fixed; offline and recorded tests added. The issue's query now completes (167 requests, about 3 minutes, no stations with data)
+- [ ] Follow-up (#12): spatial queries request every matched station even when none has data for the series (863 stations in #10's case). Check `GetDataAvailability` first and skip stations without the series
 - [ ] #12: stronger parsing of responses
 
 ## Phase 5: docs

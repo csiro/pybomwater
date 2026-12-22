@@ -589,7 +589,10 @@ class BomWater():
         q_gen_date = f'{prefix}generationDate'
         
         ds = {}
-        gen_date = root.findall(q_gen_date)[0].text
+        # BoM answers a query with no data with an empty
+        # <sos:GetObservationResponse/>: no generationDate and no observations (#10).
+        gen_nodes = root.findall(q_gen_date)
+        gen_date = gen_nodes[0].text if gen_nodes else None
 
         for ob in root.findall(query_observationData):
             data = []
