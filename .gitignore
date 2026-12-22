@@ -73,6 +73,5 @@ docs/_build/
 target/
 
 .pytest_cache/
-.vscode/settings.json
 
 *.pkl
