@@ -18,6 +18,7 @@ from pybomwater.spatial_util import spatail_utilty
 import math
 import random
 import difflib
+import keyword
 from statistics import mean
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,24 @@ _EMPTY_GDA_RESPONSE = (
 )
 
 
+STATION_URI = 'http://bom.gov.au/waterdata/services/stations/'
+_NON_WORD = re.compile(r'\W+')
+
+
+def _identifier(name):
+    """A Python identifier for a BoM name, for dot notation.
+
+    Runs of other characters become `_`; a name starting with a digit gets a
+    leading `_` (`0_4_Alcoa` -> `_0_4_Alcoa`); a keyword gets a trailing `_`.
+    """
+    ident = _NON_WORD.sub('_', str(name))
+    if not ident or ident[0].isdigit():
+        ident = '_' + ident
+    if keyword.iskeyword(ident):
+        ident += '_'
+    return ident
+
+
 def _as_list(value):
     """xmltodict gives a dict for one repeated element and a list for several."""
     if value is None:
@@ -117,16 +136,42 @@ class Action:
 
 
 class Feature(Builder_Property):
+    """Station URIs by name: bm.features.Long_Gully_at_Philip.
+
+    A name several stations share isn't an attribute: each of those stations
+    is named with its station number instead (LK_VIC_GW500594_1_1), and the
+    shared name raises AttributeError listing them.
+    """
+    __slots__ = ('_shared',)  # kept out of __dict__, which holds only stations
+
     def __init__(self):
-        pass
+        self._shared = {}  # shared name -> attribute names of its stations
+
+    def __getattr__(self, name):
+        # Only called when normal lookup fails.
+        if name == '_shared':
+            raise AttributeError(name)
+        names = self._shared.get(name)
+        if names is None:
+            raise AttributeError(f"no station named {name!r} in the station cache")
+        listed = ', '.join(names[:5]) + (f' and {len(names) - 5} more' if len(names) > 5 else '')
+        number = os.path.basename(self.__dict__[names[0]])
+        raise AttributeError(
+            f"{len(names)} stations are named {name!r}, so the name doesn't identify one. "
+            f"Use a name with the station number ({listed}), e.g. bm.features.{names[0]}, "
+            f"or bm.station({number!r})."
+        )
+
+    def shared_name(self, name):
+        """{attribute name: station URI} for the stations sharing a name."""
+        return {n: self.__dict__[n] for n in self._shared.get(_identifier(name), [])}
 
 class Property(Builder_Property):
     def __init__(self):
         pass
 
     def set_value(self, varname, value):
-        prop_name = varname.replace(' ', '_')
-        self.__dict__[prop_name] = value
+        self.__dict__[_identifier(varname)] = value
 
 
 class Procedure(Builder_Property):
@@ -167,6 +212,7 @@ class BomWater():
         self._known_properties = set()
         self._known_procedures = set()
         self._warned_names = set()
+        self._station_uris = set()
         self._select_cache()
         self.check_cache_status()
         self._refresh_cache_if_stale()
@@ -303,21 +349,52 @@ class BomWater():
             proc = os.path.basename(off['sos:ObservationOffering']['swes:procedure'])
             # The attribute name must be an identifier (Day.Mean -> Day_Mean);
             # the value is BoM's name, which is what requests must send.
-            self.procedures.set_value(re.sub(r'\W+', '_', proc), proc)
+            self.procedures.set_value(_identifier(proc), proc)
             self._known_procedures.add(proc)
 
         '''Features'''
-        getfeature_json = ''
         with open(self.stations) as json_file:
             getfeature_json = json.load(json_file)
-        # features = getfeature_json['longName']
-        for index in range(len(getfeature_json['features'])):
-            long_statioId = getfeature_json['features'][index]['properties']['long_name']
+        self.features = Feature()
+        first = {}   # identifier -> first station URI with it
+        shared = {}  # identifier -> {station URI: None}, for names stations share
+        for feature in getfeature_json['features']:
+            properties = feature['properties']
+            name, uri = _identifier(properties['name']), properties['long_name']
+            other = first.setdefault(name, uri)
+            if other != uri:
+                shared.setdefault(name, {other: None})[uri] = None
+        self._station_uris = set(first.values()).union(*shared.values())
 
-            name =  getfeature_json['features'][index]['properties']['name']
-            name = re.sub(r'\W+', '_', name)
-            # stationId = getfeature_json['stationID']stationID
-            self.features.set_value(name, long_statioId)
+        # Unique names first, so a station-number name never takes one.
+        stations = self.features.__dict__
+        for name, uri in first.items():
+            if name not in shared:
+                stations[name] = uri
+        for name, uris in shared.items():
+            names = []
+            for uri in uris:
+                number = _NON_WORD.sub('_', os.path.basename(uri))
+                attr = base = f'{name}_{number}'
+                n = 2
+                while attr in stations:  # e.g. numbers 'A.1' and 'A_1'
+                    attr, n = f'{base}_{n}', n + 1
+                stations[attr] = uri
+                names.append(attr)
+            self.features._shared[name] = names
+
+    def station(self, number):
+        """The station URI for a BoM station number: bm.station('410779').
+
+        Station numbers don't change when BoM renames a station, so they are
+        safer in code than names on bm.features. Warns if the number isn't in
+        the station cache.
+        """
+        uri = f'{STATION_URI}{number}'
+        if self._station_uris and uri not in self._station_uris:
+            logger.warning('Station %r is not in the station cache; BoM may not have it, '
+                           'or the cache may need refreshing (refresh_cache())', str(number))
+        return uri
 
     def xml(self):
         ''' XML payload builder'''

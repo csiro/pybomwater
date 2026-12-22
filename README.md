@@ -47,9 +47,27 @@ the refresh fails (for example, offline), it keeps using the old cache.
 - `bm.refresh_cache()` refreshes on demand; `bm.cache_age()` says how old the
   cache in use is.
 
-BoM renames stations from time to time, so names on `bm.features` can change
-when the cache refreshes. In code that should keep working, use station IDs,
-e.g. `"http://bom.gov.au/waterdata/services/stations/410779"`.
+### Names
+`bm.features`, `bm.properties` and `bm.procedures` hold BoM's stations,
+properties and procedures as attributes, for dot notation and autocomplete:
+`bm.features.Long_Gully_at_Philip`, `bm.properties.Water_Temperature`,
+`bm.procedures.Pat4_C_B_1_DailyMean`. Each attribute's value is BoM's name or
+station URI.
+
+- Characters that can't be in a Python name become `_`, and a name starting
+  with a digit gets a leading `_`: station `0.4 Alcoa` is
+  `bm.features._0_4_Alcoa`; property `Electrical Conductivity @ 25C` is
+  `bm.properties.Electrical_Conductivity_25C`.
+- About 41,000 stations share their name with another station (10,866 are
+  named `Bore`). A shared name doesn't pick one: `bm.features.LK_VIC` raises
+  `AttributeError` listing the stations. Each of them is named with its
+  station number instead, e.g. `bm.features.LK_VIC_GW500594_1_1`.
+  `bm.features.shared_name('LK_VIC')` lists them.
+- `bm.station('410779')` gives the URI for a station number.
+
+BoM renames stations from time to time (3,119 between 2023 and 2026), so
+names on `bm.features` can change when the cache refreshes. In code that
+should keep working, use station numbers: `bm.station('410779')`.
 
 ### Data availability
 `get_data_availability` lists the time series BoM holds for one or more stations,
