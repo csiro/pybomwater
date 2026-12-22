@@ -33,10 +33,21 @@ The first time a BomWater object is instantiated (bm = bom_water.BomWater()) a c
 ---
 
 ## Running tests
-By default, `pytest` skips tests that call the live BoM SOS service. To run those
-integration tests explicitly:
+`uv run pytest` runs offline. Tests that call the BoM SOS service (marked
+`bom_service`) replay responses recorded from BoM, stored gzipped in
+`test/cassettes/`, so they need no network and don't load BoM's servers.
 
-`PYBOMWATER_RUN_LIVE=1 pytest -m live_bom`
+To run them against the live service instead:
+
+`PYBOMWATER_RUN_LIVE=1 uv run pytest -m bom_service`
+
+Three of them request too much data to record (tens of MB each) and only run live.
+
+When BoM changes its responses (for example, a station is removed), re-record:
+
+`PYBOMWATER_RECORD=1 uv run pytest -m bom_service`
+
+then review and commit the changed files in `test/cassettes/`.
 
 The progressive observation load test is gated separately. It makes five
 increasingly large requests, stops immediately on HTTP 429, and prints timings,
