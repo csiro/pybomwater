@@ -1,5 +1,8 @@
+import functools
+import gzip
 import json
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta
 from dateutil import parser
 import types
@@ -14,6 +17,9 @@ import json
 import xarray as xr
 import shapely
 import numpy as np
+import vcr
+from vcr.persisters.filesystem import CassetteNotFoundError
+from vcr.serialize import deserialize as vcr_deserialize, serialize as vcr_serialize
 
 import requests
 import xmltodict
@@ -22,18 +28,92 @@ import pandas as pd
 FTEST = Path(__file__).resolve().parent
 
 RUN_LIVE = os.environ.get('PYBOMWATER_RUN_LIVE') == '1'
+RECORD = os.environ.get('PYBOMWATER_RECORD') == '1'
+CASSETTES = FTEST / 'cassettes'
+
+# Requests are SOAP POSTs to one URL, so the body identifies them.
+MATCH_ON = ['method', 'scheme', 'host', 'path', 'query', 'body']
 
 
-def live_bom(test):
-    """Mark a test that calls the live BoM SOS service.
+class GzipPersister:
+    """Store vcrpy cassettes gzipped: BoM's XML compresses about 35 times."""
 
-    Skipped unless PYBOMWATER_RUN_LIVE=1, under pytest and unittest alike,
-    and selectable with `pytest -m live_bom`.
+    @classmethod
+    def load_cassette(cls, cassette_path, serializer):
+        path = Path(cassette_path)
+        if not path.is_file():
+            raise CassetteNotFoundError()
+        with gzip.open(path, 'rt', encoding='utf-8') as f:
+            return vcr_deserialize(f.read(), serializer)
+
+    @staticmethod
+    def save_cassette(cassette_path, cassette_dict, serializer):
+        path = Path(cassette_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = vcr_serialize(cassette_dict, serializer).encode('utf-8')
+        with path.open('wb') as raw, \
+                gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as f:
+            f.write(data)  # mtime=0: identical recordings give identical files
+
+
+def _vcr(record_mode):
+    recorder = vcr.VCR(
+        record_mode=record_mode,
+        match_on=MATCH_ON,
+        decode_compressed_response=True,
+    )
+    recorder.register_persister(GzipPersister)
+    return recorder
+
+
+def bom_service(test=None, *, live_only=False):
+    """Mark a test that talks to the BoM SOS service.
+
+    - Default: replay the recorded responses in test/cassettes/<test>.yaml.gz,
+      offline. Skipped if there is no recording yet.
+    - PYBOMWATER_RUN_LIVE=1: call the live service instead.
+    - PYBOMWATER_RECORD=1: call the live service and rewrite the recording.
+
+    live_only=True is for tests whose responses are too large to keep in the
+    repo: they run only with PYBOMWATER_RUN_LIVE=1.
+
+    Works under pytest and unittest; select with `pytest -m bom_service`.
     """
-    test = unittest.skipUnless(
-        RUN_LIVE, 'live BoM integration test; set PYBOMWATER_RUN_LIVE=1 to run'
-    )(test)
-    return pytest.mark.live_bom(test)
+    if test is None:
+        return functools.partial(bom_service, live_only=live_only)
+
+    cassette = CASSETTES / f'{test.__name__}.yaml.gz'
+
+    if live_only:
+        wrapped = unittest.skipUnless(
+            RUN_LIVE,
+            'live-only BoM test (responses too large to record); '
+            'set PYBOMWATER_RUN_LIVE=1 to run',
+        )(test)
+    elif RECORD:
+        @functools.wraps(test)
+        def wrapped(*args, **kwargs):
+            cassette.unlink(missing_ok=True)
+            with _vcr('all').use_cassette(str(cassette)):
+                return test(*args, **kwargs)
+    elif RUN_LIVE:
+        wrapped = test
+    elif not cassette.exists():
+        wrapped = unittest.skip(
+            f'no recorded BoM responses ({cassette.name}); '
+            'set PYBOMWATER_RECORD=1 to record or PYBOMWATER_RUN_LIVE=1 to run live'
+        )(test)
+    else:
+        @functools.wraps(test)
+        def wrapped(*args, **kwargs):
+            # Replays need no rate limiting or retry back-off.
+            with _vcr('none').use_cassette(str(cassette)), \
+                    mock.patch.object(bm.BomWater, '_wait_for_request_slot', lambda self: None), \
+                    mock.patch.object(bm.time, 'sleep'):
+                return test(*args, **kwargs)
+
+    return pytest.mark.bom_service(wrapped)
+
 
 class test_core(unittest.TestCase):
 
@@ -55,7 +135,7 @@ class test_core(unittest.TestCase):
 
 
 
-    @live_bom
+    @bom_service
     def test_bom_service(self):
         '''Test that the service is up
         :rtype: None
@@ -74,7 +154,7 @@ class test_core(unittest.TestCase):
         except requests.exceptions.Timeout as et:
             assert False, f'Test BoM service failed with Timeout: {et}'
 
-    @live_bom
+    @bom_service
     def test_get_capabilities(self):
         '''Get Capabilities test'''
         _bm = bm.BomWater()
@@ -91,7 +171,7 @@ class test_core(unittest.TestCase):
 
                 assert False, f'Test GetCapabilities, falied to get action: expected {action}'
 
-    @live_bom
+    @bom_service
     def test_get_feature_of_interest(self):
         '''Get Feature of interest test'''
         _bm = bm.BomWater()
@@ -206,7 +286,7 @@ class test_core(unittest.TestCase):
             assert end - begin == timedelta(days=2)
 
 
-    @live_bom
+    @bom_service
     def test_get_data_availability(self):
         '''Get Data availability test'''
         _bm = bm.BomWater()
@@ -223,7 +303,7 @@ class test_core(unittest.TestCase):
         print(response.text)
         assert response.status_code == 200
 
-    @live_bom
+    @bom_service
     def test_get_observation(self):
         '''Get Observation test'''
         _bm = bm.BomWater()
@@ -242,7 +322,7 @@ class test_core(unittest.TestCase):
             assert result[_bm.features.West_of_Dellapool].property == prop
             assert result[_bm.features.LK_VIC].procedure == proced
 
-    @live_bom
+    @bom_service
     def test_get_observation_check_daily(self):
         '''Get Observation test'''
         _bm = bm.BomWater()
@@ -275,7 +355,7 @@ class test_core(unittest.TestCase):
         # data = xr.open_dataset('./test/test_data/mdb_water_temp/222027.nc')
         # assert data.equals( df['http://bom.gov.au/waterdata/services/stations/222027'])
 
-    @live_bom
+    @bom_service(live_only=True)
     def test_create_feature_geojson_list(self):
         _bom = bm.BomWater()
         response = _bom.request(_bom.actions.GetFeatureOfInterest, None, None, None, None, None, "-37.505032 140.999283", "-28.157021 153.638824"  )
@@ -292,7 +372,7 @@ class test_core(unittest.TestCase):
             print(f'Key: {key}, Value: {all_features[key]}')
 
 
-    @live_bom
+    @bom_service
     def test_get_features_of_interest(self):
         _bm = bm.BomWater()
         procedure = _bm.procedures.Pat1_C_B_1_DailyMean
@@ -314,7 +394,7 @@ class test_core(unittest.TestCase):
             else:
                 assert False, "Feature not found"
 
-    @live_bom
+    @bom_service
     def test_check_what_available(self):
         '''Get Data availability test'''
         _bm = bm.BomWater()
@@ -413,7 +493,7 @@ class test_core(unittest.TestCase):
         assert coords[1] == upper_right_coords
     
 
-    @live_bom
+    @bom_service(live_only=True)
     def test_duplicate_dates(self):
         _bm = bm.BomWater()
         procedure = _bm.procedures.Pat4_C_B_1_DailyMean
@@ -435,7 +515,7 @@ class test_core(unittest.TestCase):
             for d in r:
                 assert f'{len(np.unique(r[d].time)) == len(r[d].time)} {d}', f'Station: {d} does not have unique daily values, { xr.CFTimeIndex.value_counts(r[d].time)}'
 
-    @live_bom
+    @bom_service(live_only=True)
     def test_single_feature_obs(self):
         '''Get Observation test'''
         _bm = bm.BomWater()
@@ -468,7 +548,7 @@ class test_core(unittest.TestCase):
                 assert len(np.unique(da.time)) == len(da.time), f'Station: {station} does not have unique daily values, { xr.CFTimeIndex.value_counts(da.time)}'
 
 
-    @live_bom
+    @bom_service
     def test_filtered_get_observations(self):
         _bm = bm.BomWater()
         procedure = _bm.procedures.Pat1_C_B_1_DailyMean
