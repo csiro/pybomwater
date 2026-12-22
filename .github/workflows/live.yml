@@ -1,0 +1,103 @@
+name: Live BoM tests
+
+# Runs the BoM tests against the live SOS service, and the companion
+# notebooks against this checkout, to catch changes on BoM's side (removed
+# stations, new response formats) that the recorded responses can't.
+# A failure opens (or comments on) a tracking issue; a pass closes it.
+on:
+  schedule:
+    - cron: "0 21 * * 0" # Sunday 21:00 UTC = Monday 07:00/08:00 in eastern Australia
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/live.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-bom-tests
+  cancel-in-progress: false
+
+jobs:
+  bom-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - name: BoM tests against the live service
+        env:
+          PYBOMWATER_RUN_LIVE: "1"
+          PYTEST_PLUGINS: pytest_github_actions_annotate_failures
+        run: uv run pytest -m bom_service -rA
+
+  notebooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - run: uv sync --locked --group notebooks
+
+      - name: Companion notebooks against this checkout
+        env:
+          PYBOMWATER_RUN_NOTEBOOKS: "1"
+        run: uv run --group notebooks pytest -m notebook_bom -s
+
+  report:
+    needs: [bom-service, notebooks]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Live BoM tests failing
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      BOM_RESULT: ${{ needs.bom-service.result }}
+      NOTEBOOKS_RESULT: ${{ needs.notebooks.result }}
+    steps:
+      - name: Open, update or close the tracking issue
+        shell: bash
+        run: |
+          issue=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+                    --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          summary="- BoM tests (live): **$BOM_RESULT**
+          - Companion notebooks: **$NOTEBOOKS_RESULT**
+
+          Run: $RUN_URL"
+
+          if [ "$BOM_RESULT" = success ] && [ "$NOTEBOOKS_RESULT" = success ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "Passing again.
+
+          $summary"
+            fi
+            exit 0
+          fi
+
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "Still failing.
+
+          $summary"
+          else
+            gh issue create --title "$TITLE" --label bug --body "The weekly run of the live BoM tests failed.
+
+          $summary
+
+          If BoM changed its responses (for example, removed a station), update the affected tests and re-record with \`PYBOMWATER_RECORD=1 uv run pytest -m bom_service\` (see README, Running tests). This issue closes itself when the next run passes."
+          fi

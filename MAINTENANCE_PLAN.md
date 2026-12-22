@@ -77,7 +77,8 @@ Phase 2 notes:
 - [x] Recorded responses: 9 of the 12 BoM tests now replay responses recorded with vcrpy (`test/cassettes/*.yaml.gz`, 136 KB, gzipped by a custom persister) and run offline in CI and VS Code: default run 27 passed, 5 skipped (was 18 / 14). `@bom_service` in `test_core.py`: replay by default, `PYBOMWATER_RUN_LIVE=1` for live, `PYBOMWATER_RECORD=1` to re-record. Three tests (`test_duplicate_dates`, `test_single_feature_obs`, `test_create_feature_geojson_list`) are live-only: their responses are 25 to 128 MB raw (0.9 to 3.5 MB gzipped).
 - [ ] Consider smaller variants of the three live-only tests (e.g. a 2-year range) that can be recorded
 - [ ] Some replayed tests assert little (e.g. `test_get_data_availability` only checks HTTP 200); strengthen as part of #12
-- [ ] Scheduled live run: a CI workflow on a weekly `schedule` (plus `workflow_dispatch`) that runs `PYBOMWATER_RUN_LIVE=1 pytest -m bom_service` on one Python version, to catch BoM-side changes (removed stations, response format changes). Not a required check; open an issue or notify on failure. Mind BoM rate limits (see above).
+- [x] Scheduled live run: `.github/workflows/live.yml`, weekly (Sunday 21:00 UTC) and on demand: BoM tests live (`PYBOMWATER_RUN_LIVE=1 pytest -m bom_service`, Python 3.13) plus the companion notebooks against main. A failure opens or comments on a "Live BoM tests failing" issue (label `bug`); the next pass closes it. Not a required check. Also runs on PRs that change the workflow file.
+- [ ] Note: GitHub disables scheduled workflows after 60 days without repository activity; re-enable from the Actions tab if that happens
 - [x] #5: `request()` raises `HTTPError` (status and body) on errors and retries 429/5xx; every BoM call goes through it. Offline tests added (`test/test_request.py`)
 - [ ] #10: `IndexError` on a water temperature query
 - [ ] #12: stronger parsing of responses
