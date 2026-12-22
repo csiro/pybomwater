@@ -20,6 +20,59 @@ from statistics import mean
 
 logger = logging.getLogger(__name__)
 
+# OGC exception codes that mean the request itself is wrong, so retrying won't help.
+_CLIENT_ERROR_CODES = {
+    'InvalidParameterValue',
+    'MissingParameterValue',
+    'InvalidRequest',
+    'OptionNotSupported',
+    'OperationNotSupported',
+    'VersionNegotiationFailed',
+}
+
+
+class BomWaterError(requests.exceptions.HTTPError):
+    """The BoM SOS service rejected a request with an OGC ExceptionReport.
+
+    `code` is the OGC exception code (e.g. 'InvalidParameterValue') and
+    `text` is BoM's message. Subclasses HTTPError, so code that catches
+    requests' HTTPError still catches it.
+    """
+
+    def __init__(self, message, *, code=None, text=None, response=None):
+        super().__init__(message, response=response)
+        self.code = code
+        self.text = text
+
+
+def _parse_exception_report(text):
+    """Return (code, message) from an OGC ExceptionReport body, or None."""
+    if not text or 'ExceptionReport' not in text:
+        return None
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return None
+    for element in root.iter():
+        if element.tag.split('}')[-1] == 'Exception':
+            code = element.get('exceptionCode')
+            message = ' '.join(
+                (child.text or '').strip()
+                for child in element
+                if child.tag.split('}')[-1] == 'ExceptionText'
+            ).strip()
+            return code, message or None
+    return None
+
+
+def _as_list(value):
+    """xmltodict gives a dict for one repeated element and a list for several."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    return [value]
+
 
 class Builder_Property():
     def __init__(self):
@@ -277,6 +330,7 @@ class BomWater():
 
     def request(self, action, feature=None, prop=None, proced=None, begin=None, end=None, lower_corner=None, upper_corner=None):
         endpoint = f"https://www.bom.gov.au/waterdata/services?service=SOS&version=2.0&request={os.path.basename(action)}"
+        self._check_time_range(begin, end)
         payload = self.build_payload(action, feature, prop, proced, begin, end, lower_corner, upper_corner)
         retriable_status_codes = {429, 500, 502, 503, 504}
 
@@ -298,15 +352,40 @@ class BomWater():
             if response.ok:
                 return response
 
-            if response.status_code in retriable_status_codes and attempt < self.max_retries:
+            report = _parse_exception_report(response.text)
+            client_error = report is not None and report[0] in _CLIENT_ERROR_CODES
+
+            if response.status_code in retriable_status_codes and attempt < self.max_retries and not client_error:
                 time.sleep(self._retry_delay(response, attempt))
                 continue
+
+            if report is not None:
+                code, text = report
+                raise BomWaterError(
+                    f'BoM SOS rejected the request (HTTP {response.status_code}, {code}): {text}',
+                    code=code, text=text, response=response,
+                )
 
             message = f'BoM SOS request failed with HTTP {response.status_code}'
             if response.text:
                 message = f'{message}: {response.text[:500]}'
             raise requests.exceptions.HTTPError(message, response=response)
 
+
+    def _check_time_range(self, begin, end):
+        """Raise ValueError for times BoM would reject, before sending the request."""
+        if begin is None or end is None:
+            return
+        try:
+            begin_dt = self._parse_request_datetime(begin)
+            end_dt = self._parse_request_datetime(end)
+        except (iso8601.ParseError, TypeError, ValueError) as e:
+            raise ValueError(
+                f'begin and end must be ISO 8601 times, e.g. "2020-01-01T00:00:00+10"; '
+                f'got begin={begin!r}, end={end!r}'
+            ) from e
+        if end_dt < begin_dt:
+            raise ValueError(f'end ({end}) is before begin ({begin})')
 
     def _parse_float(self, x):
         try:
@@ -555,12 +634,8 @@ class BomWater():
     #     return dataframes
 
     def request_observations(self, features, property, procedure, t_begin, t_end):
-        try:
-            response = self.request( self.actions.GetObservation, features,
-                                   property, procedure, t_begin, t_end)
-        except requests.RequestException as e:
-            assert False, f"GetObservation failed requestException: {e}"
-        return response
+        return self.request(self.actions.GetObservation, features,
+                            property, procedure, t_begin, t_end)
 
 
     def parse_node_attributes(self, node):
@@ -667,20 +742,75 @@ class BomWater():
         # with open('all_GetFeatureOfInterest.json', 'r') as fin:
         #     getfeature_json = json.load(fin)
         su = spatail_utilty()
-        features = bom_response_foi['soap12:Envelope']['soap12:Body']['sos:GetFeatureOfInterestResponse']['sos:featureMember']
+        response = self._soap_body_element(bom_response_foi, 'sos:GetFeatureOfInterestResponse')
+        # No matching stations gives an empty response element.
+        features = _as_list((response or {}).get('sos:featureMember'))
         geojson_feature = []
-        lat = ''
-        long = ''
-        pos = ''
-        if len(features) > 1:
-            for feat in features:
-                self.extract_feature(su, geojson_feature, feat)
-        else:
-            self.extract_feature(su, geojson_feature, features)
+        for feat in features:
+            self.extract_feature(su, geojson_feature, feat)
         if not path == None:
             su.write_features(geojson_feature, path)
 
         return su.get_feature_collection(geojson_feature)
+
+    def _soap_body_element(self, response_json, name):
+        """Return the named element of a SOAP response parsed by xml_to_json.
+
+        Raises ValueError, naming the element, if the response isn't one.
+        """
+        try:
+            body = response_json['soap12:Envelope']['soap12:Body']
+        except (KeyError, TypeError):
+            raise ValueError(f'Not a BoM SOS SOAP response: expected {name}') from None
+        if not isinstance(body, dict) or name not in body:
+            found = ', '.join(body) if isinstance(body, dict) else 'nothing'
+            raise ValueError(f'Expected {name} in the BoM SOS response, found {found}')
+        return body[name]
+
+    def parse_data_availability(self, response):
+        """Parse a GetDataAvailability response into a DataFrame.
+
+        One row per station, property and time series, with columns station,
+        station_name, property, procedure (the BoM procedure id, e.g.
+        Pat4_C_B_1_DailyMean), procedure_title, begin and end. begin and end
+        are NaT when BoM reports the period as missing.
+        """
+        columns = ['station', 'station_name', 'property', 'procedure',
+                   'procedure_title', 'begin', 'end']
+        root = ET.fromstring(response.text)
+        gda = '{http://www.opengis.net/sosgda/1.0}'
+        gml = '{http://www.opengis.net/gml/3.2}'
+        xlink = '{http://www.w3.org/1999/xlink}'
+        if root.find(f'.//{gda}GetDataAvailabilityResponse') is None:
+            raise ValueError('Expected a GetDataAvailabilityResponse in the BoM SOS response')
+
+        rows = []
+        for member in root.iter(f'{gda}dataAvailabilityMember'):
+            procedure = member.find(f'{gda}procedure')
+            prop = member.find(f'{gda}observedProperty')
+            foi = member.find(f'{gda}featureOfInterest')
+            begin = member.find(f'{gda}phenomenonTime/{gml}TimePeriod/{gml}beginPosition')
+            end = member.find(f'{gda}phenomenonTime/{gml}TimePeriod/{gml}endPosition')
+            rows.append({
+                'station': foi.get(f'{xlink}href') if foi is not None else None,
+                'station_name': foi.get(f'{xlink}title') if foi is not None else None,
+                'property': prop.get(f'{xlink}title') if prop is not None else None,
+                'procedure': os.path.basename(procedure.get(f'{xlink}href', '')) if procedure is not None else None,
+                'procedure_title': procedure.get(f'{xlink}title') if procedure is not None else None,
+                'begin': begin.text if begin is not None else None,
+                'end': end.text if end is not None else None,
+            })
+
+        df = pd.DataFrame(rows, columns=columns)
+        for col in ('begin', 'end'):
+            df[col] = pd.to_datetime(df[col], utc=True)
+        return df
+
+    def get_data_availability(self, features):
+        """Request and parse data availability for one or more stations."""
+        return self.parse_data_availability(
+            self.request(self.actions.GetDataAvailability, features)
+        )
 
     def extract_feature(self, su, geojson_feature, feat):
         long_station_no = feat['wml2:MonitoringPoint']['gml:identifier']['#text']

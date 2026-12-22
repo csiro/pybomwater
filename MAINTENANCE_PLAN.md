@@ -76,13 +76,21 @@ Phase 2 notes:
 - [ ] Live tests `test_bom_service` and `test_get_capabilities` fail in the full live run but pass alone (rate limiting?). Full live run passed 12/12 on 2026-12-22; watch for recurrence in the weekly live run
 - [x] Recorded responses: 9 of the 12 BoM tests now replay responses recorded with vcrpy (`test/cassettes/*.yaml.gz`, 136 KB, gzipped by a custom persister) and run offline in CI and VS Code: default run 27 passed, 5 skipped (was 18 / 14). `@bom_service` in `test_core.py`: replay by default, `PYBOMWATER_RUN_LIVE=1` for live, `PYBOMWATER_RECORD=1` to re-record. Three tests (`test_duplicate_dates`, `test_single_feature_obs`, `test_create_feature_geojson_list`) are live-only: their responses are 25 to 128 MB raw (0.9 to 3.5 MB gzipped).
 - [ ] Consider smaller variants of the three live-only tests (e.g. a 2-year range) that can be recorded
-- [ ] Some replayed tests assert little (e.g. `test_get_data_availability` only checks HTTP 200); strengthen as part of #12
+- [x] Some replayed tests assert little: `test_get_data_availability` now checks the parsed availability (#12 part 1)
 - [x] Scheduled live run: `.github/workflows/live.yml`, weekly (Sunday 21:00 UTC) and on demand: BoM tests live (`PYBOMWATER_RUN_LIVE=1 pytest -m bom_service`, Python 3.13) plus the companion notebooks against main. A failure opens or comments on a "Live BoM tests failing" issue (label `bug`); the next pass closes it. Not a required check. Also runs on PRs that change the workflow file.
 - [ ] Note: GitHub disables scheduled workflows after 60 days without repository activity; re-enable from the Actions tab if that happens
 - [x] #5: `request()` raises `HTTPError` (status and body) on errors and retries 429/5xx; every BoM call goes through it. Offline tests added (`test/test_request.py`)
 - [x] #10: `IndexError` on a water temperature query. Still reproducible on 2026-12-22, now in `parse_data`: BoM answers a query with no data with an empty `<sos:GetObservationResponse/>` (no `generationDate`), and `parse_data` indexed `[0]` into it. Fixed; offline and recorded tests added. The issue's query now completes (167 requests, about 3 minutes, no stations with data)
 - [ ] Follow-up (#12): spatial queries request every matched station even when none has data for the series (863 stations in #10's case). Check `GetDataAvailability` first and skip stations without the series
-- [ ] #12: stronger parsing of responses
+- [ ] #12: stronger parsing of responses. Part 1 done (2026-12-22), after probing BoM's real error and empty responses:
+  - BoM's OGC `ExceptionReport` (sent with HTTP 500, e.g. "Could not parse date.") raises `BomWaterError` (an `HTTPError`) with `code` and `text`; client-error codes such as `InvalidParameterValue` are no longer retried
+  - times that aren't ISO 8601, or end before begin, raise `ValueError` before sending
+  - empty or single-station GetFeatureOfInterest responses no longer crash `create_feature_list`; a non-SOAP or wrong response raises a `ValueError` naming what was found
+  - new `parse_data_availability` / `get_data_availability` (DataFrame)
+  - `request_observations` no longer turns errors into `assert False`
+  - tests: `test/test_parsing.py` (offline), recorded unknown-station test, `test_get_data_availability` checks content
+  - Part 2: the GetDataAvailability pre-check below
+- [ ] Note: BoM doesn't validate property or procedure names (a typo gives an empty result). Consider warning when a name isn't in the cached capabilities
 
 ## Phase 5: docs
 
